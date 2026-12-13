@@ -93,8 +93,8 @@ npx expo start               # preview mode in Expo Go, or --dev-client with a d
 ## Option D: GitHub Actions (no setup on your side)
 
 Every push to `main` builds a release APK on GitHub (workflow: `.github/workflows/android-apk.yml`).
-Open the repo's **Actions** tab, pick the latest **Build Android APK** run, and download **orbit-apk** under Artifacts.
-It unzips to `orbit-<version>-<commit>.apk`. You can also start a build by hand with **Run workflow**.
+The newest APK is always on the repo's **Releases** page under **Orbit latest build** (`orbit-<version>-<commit>.apk`).
+Each run also tries to keep it as an **orbit-apk** artifact on the Actions tab, which fails when the account's artifact storage is full. You can also start a build by hand with **Run workflow**.
 Pushing a tag like `v0.1.0` also attaches the APK to a GitHub Release.
 The APK is signed with the debug key, so it installs directly but isn't ready for the Play Store.
 
