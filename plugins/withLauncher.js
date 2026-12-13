@@ -12,7 +12,6 @@ function addHomeIntentFilter(androidManifest) {
   activity.$['android:launchMode'] = 'singleTask';
   activity.$['android:stateNotNeeded'] = 'true';
   activity.$['android:clearTaskOnLaunch'] = 'true';
-  activity.$['android:resumeWhilePaused'] = 'true';
   activity.$['android:windowSoftInputMode'] = 'adjustPan';
 
   const filters = activity['intent-filter'] || [];
