@@ -1,0 +1,94 @@
+import type { AppEntry, LauncherState, Mode, Settings } from '../types';
+import { ACCENTS } from '../lib/theme';
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'system',
+  accent: ACCENTS[0],
+  columns: 5,
+  rows: 5,
+  iconScale: 1,
+  showLabels: true,
+  drawerLayout: 'grid',
+  wallpaperDim: 0.15,
+  showClock: true,
+  showSuggestions: true,
+  showDockSearch: true,
+  showBattery: true,
+  showNotesCard: true,
+  showDevRow: false,
+  lockLayout: false,
+  haptics: true,
+  lowEnd: false,
+  autoModes: false,
+  mindfulSeconds: 5,
+  vaultPhrase: 'vault',
+  gestures: {
+    swipeUp: { type: 'drawer' },
+    swipeDown: { type: 'notifications' },
+    doubleTap: { type: 'search' },
+    swipeLeftEdge: { type: 'notes' },
+    twoFingerUp: { type: 'settings' },
+  },
+};
+
+export const DEFAULT_MODES: Mode[] = [
+  { id: 'everyday', name: 'Everyday', icon: 'planet-outline', accent: ACCENTS[0], dock: [], allow: null, blockCategories: [], startHour: null, endHour: null },
+  { id: 'study', name: 'Study', icon: 'school-outline', accent: ACCENTS[1], dock: [], allow: null, blockCategories: ['social', 'games', 'media', 'news'], startHour: 8, endHour: 17 },
+  { id: 'night', name: 'Night', icon: 'moon-outline', accent: ACCENTS[5], dock: [], allow: null, blockCategories: ['social', 'games', 'news', 'work'], startHour: 22, endHour: 6 },
+];
+
+export function initialState(): LauncherState {
+  return {
+    version: 1,
+    settings: DEFAULT_SETTINGS,
+    home: [],
+    folders: {},
+    modes: DEFAULT_MODES,
+    activeMode: 'everyday',
+    hidden: [],
+    locked: [],
+    mindful: [],
+    budgets: {},
+    renamed: {},
+    usage: {},
+    notes: [],
+    searchHistory: [],
+    focus: null,
+    onboarded: false,
+  };
+}
+
+/** Merge a saved state onto the defaults so new settings appear after updates (additive). */
+export function migrate(saved: Partial<LauncherState> | null): LauncherState {
+  const base = initialState();
+  if (!saved) return base;
+  return {
+    ...base,
+    ...saved,
+    settings: { ...base.settings, ...(saved.settings ?? {}), gestures: { ...base.settings.gestures, ...(saved.settings?.gestures ?? {}) } },
+    modes: (saved.modes ?? base.modes).map((m) => ({ ...base.modes[0], ...m, blockCategories: m.blockCategories ?? [] })),
+  };
+}
+
+const HOME_GUESS = [/dialer|\.phone$|contacts/, /messaging|\.mms|messages/, /camera/, /chrome|browser|firefox|opera|brave/];
+const PAGE_GUESS = [/whatsapp/, /gm$|gmail|email/, /maps/, /photos|gallery/, /youtube/, /vending|playstore/, /settings$/, /calendar/, /deskclock|clock/, /termux/, /exponent/, /calculator/];
+
+export function guessSeed(apps: AppEntry[]): { dock: string[]; home: string[] } {
+  const pick = (patterns: RegExp[], skip: Set<string>) => {
+    const out: string[] = [];
+    for (const re of patterns) {
+      const a = apps.find((x) => re.test(x.pkg.toLowerCase()) && !skip.has(x.key));
+      if (a) {
+        out.push(a.key);
+        skip.add(a.key);
+      }
+    }
+    return out;
+  };
+  const used = new Set<string>();
+  const dock = pick(HOME_GUESS, used);
+  const home = pick(PAGE_GUESS, used);
+  if (dock.length < 4) for (const a of apps) if (dock.length < 4 && !used.has(a.key)) { dock.push(a.key); used.add(a.key); }
+  if (home.length < 8) for (const a of apps) if (home.length < 8 && !used.has(a.key)) { home.push(a.key); used.add(a.key); }
+  return { dock, home };
+}

@@ -1,0 +1,32 @@
+import { NativeModule, requireOptionalNativeModule } from 'expo';
+
+import type { DeviceInfo, LauncherAppsModuleEvents, NativeApp } from './LauncherApps.types';
+
+declare class LauncherAppsModule extends NativeModule<LauncherAppsModuleEvents> {
+  getInstalledApps(): Promise<NativeApp[]>;
+  getAppIcon(pkg: string, activity: string | null, size: number): Promise<string>;
+  clearIconCache(): Promise<boolean>;
+  launchApp(pkg: string, activity: string | null): Promise<boolean>;
+  openAppInfo(pkg: string): Promise<boolean>;
+  uninstallApp(pkg: string): Promise<boolean>;
+  isDefaultLauncher(): boolean;
+  openHomeSettings(): Promise<boolean>;
+  expandNotifications(quickSettings: boolean): Promise<boolean>;
+  openSystemSettings(action: string): Promise<boolean>;
+  openUrl(url: string): Promise<boolean>;
+  webSearch(query: string): Promise<boolean>;
+  setTimer(seconds: number, message: string | null): Promise<boolean>;
+  setAlarm(hour: number, minute: number, message: string | null): Promise<boolean>;
+  openDialer(number: string): Promise<boolean>;
+  openClock(): Promise<boolean>;
+  openCalendar(): Promise<boolean>;
+  setTorch(on: boolean): Promise<boolean>;
+  toggleTorch(): Promise<boolean>;
+  getDeviceInfo(): DeviceInfo;
+}
+
+/**
+ * Null when running in Expo Go or on web. The JS side falls back to a
+ * demo app list so the UI can still be explored without a native build.
+ */
+export default requireOptionalNativeModule<LauncherAppsModule>('LauncherApps');

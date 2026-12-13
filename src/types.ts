@@ -1,0 +1,115 @@
+import type { ComponentProps } from 'react';
+import type { Ionicons } from '@expo/vector-icons';
+
+export type IconName = ComponentProps<typeof Ionicons>['name'];
+
+export type AppEntry = {
+  key: string;
+  pkg: string;
+  activity: string | null;
+  label: string;
+  category: string;
+  installedAt: number;
+  system: boolean;
+  /** Demo apps (Expo Go / web) draw an Ionicon instead of a real icon. */
+  demoIcon?: IconName;
+  demoColor?: string;
+};
+
+export type Folder = { id: string; name: string; color: string; apps: string[] };
+
+/** A slot on the home grid: an app key or a folder id. */
+export type HomeItem = { id: string; type: 'app' | 'folder'; ref: string };
+
+export type Mode = {
+  id: string;
+  name: string;
+  icon: IconName;
+  accent: string;
+  dock: string[];
+  /** When set, only these apps show on home and in the drawer. */
+  allow: string[] | null;
+  /** App categories hidden in this mode, e.g. social, games, media. */
+  blockCategories: string[];
+  /** Optional schedule, 0-23 hours. Used when autoModes is on. */
+  startHour: number | null;
+  endHour: number | null;
+};
+
+export type GestureName =
+  | 'swipeUp'
+  | 'swipeDown'
+  | 'doubleTap'
+  | 'swipeLeftEdge'
+  | 'twoFingerUp';
+
+export type GestureAction =
+  | { type: 'none' }
+  | { type: 'drawer' }
+  | { type: 'search' }
+  | { type: 'notifications' }
+  | { type: 'quickSettings' }
+  | { type: 'settings' }
+  | { type: 'notes' }
+  | { type: 'torch' }
+  | { type: 'focus' }
+  | { type: 'app'; key: string };
+
+export type ThemeMode = 'system' | 'light' | 'dark';
+
+export type Settings = {
+  theme: ThemeMode;
+  accent: string;
+  columns: number;
+  rows: number;
+  iconScale: number;
+  showLabels: boolean;
+  drawerLayout: 'grid' | 'list';
+  wallpaperDim: number; // 0..0.7
+  showClock: boolean;
+  showSuggestions: boolean;
+  showDockSearch: boolean;
+  showBattery: boolean;
+  showNotesCard: boolean;
+  showDevRow: boolean;
+  lockLayout: boolean;
+  haptics: boolean;
+  lowEnd: boolean;
+  autoModes: boolean;
+  mindfulSeconds: number;
+  vaultPhrase: string;
+  gestures: Record<GestureName, GestureAction>;
+};
+
+export type Usage = {
+  count: number;
+  last: number;
+  /** Opens per hour of day, 24 buckets. Drives time-aware suggestions. */
+  hours: number[];
+  /** Opens today, reset daily. Used by mindful launch and budgets. */
+  today: number;
+  day: string;
+};
+
+export type Note = { id: string; text: string; at: number; done: boolean };
+
+export type FocusSession = { endsAt: number; minutes: number; prevMode: string } | null;
+
+export type LauncherState = {
+  version: 1;
+  settings: Settings;
+  home: HomeItem[];
+  folders: Record<string, Folder>;
+  modes: Mode[];
+  activeMode: string;
+  hidden: string[];
+  locked: string[];
+  mindful: string[];
+  budgets: Record<string, number>;
+  renamed: Record<string, string>;
+  usage: Record<string, Usage>;
+  notes: Note[];
+  searchHistory: string[];
+  focus: FocusSession;
+  onboarded: boolean;
+};

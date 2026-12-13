@@ -1,0 +1,246 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useCallback, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppIcon, FolderIcon } from '../components/AppIcon';
+import { HomeHeader } from '../components/HomeHeader';
+import { suggest } from '../lib/search';
+import { wallpaperText } from '../lib/theme';
+import { useStore } from '../state/store';
+import type { AppEntry, GestureName, HomeItem } from '../types';
+
+export type HomeHandle = { resetToFirstPage: () => void };
+
+type Props = {
+  onGesture: (g: GestureName) => void;
+  onAppLongPress: (app: AppEntry, homeId?: string) => void;
+  onFolderOpen: (id: string) => void;
+  onFolderLongPress: (id: string) => void;
+  onMenu: () => void;
+  onSearch: () => void;
+  onNotes: () => void;
+  onModes: () => void;
+  onFocus: () => void;
+};
+
+const DEV_PKGS = ['com.termux', 'host.exp.exponent', 'com.github.android'];
+
+export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(props, ref) {
+  const { state, appMap, visibleApps, isVisible, labelOf, launch, mode, tap } = useStore();
+  const s = state.settings;
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const pager = useRef<ScrollViewInstance>(null);
+  const [page, setPage] = useState(0);
+  const lastTap = useRef(0);
+
+  useImperativeHandle(ref, () => ({
+    resetToFirstPage: () => {
+      pager.current?.scrollTo({ x: 0, animated: true });
+      setPage(0);
+    },
+  }));
+
+  const iconSize = Math.round(Math.min(64, (width / s.columns) * 0.62) * s.iconScale);
+  const cellWidth = width / s.columns;
+  const perPage = s.columns * s.rows;
+
+  const homeItems = useMemo(
+    () =>
+      state.home.filter((h) => {
+        if (h.type === 'folder') return !!state.folders[h.ref];
+        return appMap.has(h.ref) && isVisible(h.ref);
+      }),
+    [state.home, state.folders, appMap, isVisible]
+  );
+  const pages = useMemo(() => {
+    const out: HomeItem[][] = [];
+    for (let i = 0; i < Math.max(1, homeItems.length); i += perPage) out.push(homeItems.slice(i, i + perPage));
+    return out.length ? out : [[]];
+  }, [homeItems, perPage]);
+
+  const dockApps = useMemo(() => mode.dock.map((k) => appMap.get(k)).filter((a): a is AppEntry => !!a && !state.hidden.includes(a.key)), [mode.dock, appMap, state.hidden]);
+  const suggestions = useMemo(() => {
+    if (!s.showSuggestions) return [];
+    const dockSet = new Set(mode.dock);
+    return suggest(visibleApps.filter((a) => !dockSet.has(a.key)), state.usage, new Date(), s.columns > 4 ? 5 : 4);
+  }, [s.showSuggestions, s.columns, visibleApps, state.usage, mode.dock]);
+  const devApps = useMemo(() => (s.showDevRow ? DEV_PKGS.map((p) => visibleApps.find((a) => a.pkg === p)).filter((a): a is AppEntry => !!a) : []), [s.showDevRow, visibleApps]);
+  const openNotes = state.notes.filter((n) => !n.done).slice(0, 3);
+
+  // Gestures: vertical swipes, two-finger swipe up and a left-edge swipe.
+  // Captured only when clearly vertical (or from the edge), so horizontal
+  // paging and icon taps keep working.
+  const onGesture = props.onGesture;
+  const maxTouches = useRef(1);
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onPanResponderGrant: (_e, g) => {
+          maxTouches.current = Math.max(1, g.numberActiveTouches);
+        },
+        onPanResponderMove: (_e, g) => {
+          if (g.numberActiveTouches > maxTouches.current) maxTouches.current = g.numberActiveTouches;
+        },
+        onMoveShouldSetPanResponderCapture: (_e, g) => {
+          const vertical = Math.abs(g.dy) > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4;
+          const edge = g.x0 < 28 && g.dx > 16 && Math.abs(g.dx) > Math.abs(g.dy);
+          return vertical || edge;
+        },
+        onPanResponderRelease: (_e, g) => {
+          if (g.x0 < 28 && g.dx > 50 && Math.abs(g.dx) > Math.abs(g.dy)) return onGesture('swipeLeftEdge');
+          if (Math.abs(g.dy) < 50) return;
+          if (g.dy < 0) onGesture(maxTouches.current >= 2 ? 'twoFingerUp' : 'swipeUp');
+          else onGesture('swipeDown');
+        },
+        onPanResponderTerminationRequest: () => true,
+      }),
+    [onGesture]
+  );
+
+  const onEmptyPress = useCallback(() => {
+    const now = Date.now();
+    if (now - lastTap.current < 300) {
+      lastTap.current = 0;
+      onGesture('doubleTap');
+    } else lastTap.current = now;
+  }, [onGesture]);
+
+  const renderItem = (item: HomeItem) => {
+    if (item.type === 'folder') {
+      const folder = state.folders[item.ref];
+      const apps = folder.apps.map((k) => appMap.get(k)).filter((a): a is AppEntry => !!a && isVisible(a.key));
+      return (
+        <FolderIcon
+          key={item.id}
+          folder={folder}
+          apps={apps}
+          size={iconSize}
+          width={cellWidth}
+          showLabel={s.showLabels}
+          onPress={() => { tap(); props.onFolderOpen(folder.id); }}
+          onLongPress={() => { tap('medium'); props.onFolderLongPress(folder.id); }}
+        />
+      );
+    }
+    const app = appMap.get(item.ref)!;
+    return (
+      <AppIcon
+        key={item.id}
+        app={app}
+        label={labelOf(app)}
+        size={iconSize}
+        width={cellWidth}
+        showLabel={s.showLabels}
+        onWallpaper
+        locked={state.locked.includes(app.key)}
+        mindful={state.mindful.includes(app.key)}
+        onPress={() => launch(app)}
+        onLongPress={() => { tap('medium'); props.onAppLongPress(app, item.id); }}
+      />
+    );
+  };
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]} {...responder.panHandlers}>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${s.wallpaperDim})` }]} pointerEvents="none" />
+
+      <Pressable onPress={onEmptyPress} onLongPress={() => { tap('medium'); props.onMenu(); }} delayLongPress={400}>
+        <HomeHeader onModePress={props.onModes} onFocusPress={props.onFocus} />
+
+        {s.showNotesCard && openNotes.length > 0 ? (
+          <Pressable onPress={props.onNotes} style={styles.card}>
+            <View style={styles.cardHead}>
+              <Ionicons name="create-outline" size={16} color="#fff" />
+              <Text style={[styles.cardTitle, wallpaperText]}>Notes</Text>
+            </View>
+            {openNotes.map((n) => (
+              <Text key={n.id} numberOfLines={1} style={[styles.cardLine, wallpaperText]}>
+                {n.text}
+              </Text>
+            ))}
+          </Pressable>
+        ) : null}
+
+        {suggestions.length > 0 ? (
+          <View style={styles.suggestRow}>
+            {suggestions.map((a) => (
+              <AppIcon key={a.key} app={a} label={labelOf(a)} size={Math.round(iconSize * 0.8)} width={width / Math.max(4, suggestions.length) - 6} showLabel={false} onWallpaper locked={state.locked.includes(a.key)} onPress={() => launch(a)} onLongPress={() => props.onAppLongPress(a)} />
+            ))}
+          </View>
+        ) : null}
+
+        {devApps.length > 0 ? (
+          <View style={styles.devRow}>
+            <Ionicons name="code-slash" size={14} color="#fff" />
+            {devApps.map((a) => (
+              <Pressable key={a.key} onPress={() => launch(a)} style={styles.devChip}>
+                <Text style={[{ fontSize: 13 }, wallpaperText]}>{labelOf(a)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+      </Pressable>
+
+      <ScrollView
+        ref={pager}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+        style={{ flex: 1 }}
+      >
+        {pages.map((items, i) => (
+          <Pressable key={i} style={{ width, flex: 1 }} onPress={onEmptyPress} onLongPress={() => { tap('medium'); props.onMenu(); }} delayLongPress={400}>
+            <View style={styles.grid}>{items.map(renderItem)}</View>
+            {items.length === 0 ? (
+              <Text style={[styles.empty, wallpaperText]}>Long press here to add apps, or swipe up for all apps.</Text>
+            ) : null}
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {pages.length > 1 ? (
+        <View style={styles.dots}>
+          {pages.map((_, i) => (
+            <View key={i} style={[styles.dot, { opacity: i === page ? 1 : 0.4, width: i === page ? 16 : 6 }]} />
+          ))}
+        </View>
+      ) : null}
+
+      {s.showDockSearch ? (
+        <Pressable onPress={props.onSearch} style={styles.searchPill} accessibilityLabel="Search">
+          <Ionicons name="search" size={18} color="#fff" />
+          <Text style={[styles.searchText, wallpaperText]}>Search apps, or type a command</Text>
+          <Ionicons name="sparkles-outline" size={16} color="#fff" />
+        </Pressable>
+      ) : null}
+
+      <View style={[styles.dock, { borderColor: mode.accent + '55' }]}>
+        {dockApps.map((a) => (
+          <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 24) / Math.max(4, dockApps.length)} showLabel={false} onWallpaper locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => launch(a)} onLongPress={() => { tap('medium'); props.onAppLongPress(a); }} />
+        ))}
+        {dockApps.length === 0 ? <Text style={[styles.empty, wallpaperText, { marginTop: 0 }]}>Long press an app and choose Add to dock</Text> : null}
+      </View>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingTop: 8 },
+  empty: { textAlign: 'center', marginTop: 40, paddingHorizontal: 40, opacity: 0.85 },
+  card: { marginHorizontal: 18, marginTop: 10, padding: 12, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.28)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.25)' },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  cardTitle: { fontWeight: '700', fontSize: 13 },
+  cardLine: { fontSize: 14, marginTop: 2 },
+  suggestRow: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 12, marginHorizontal: 12, paddingVertical: 4, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.18)' },
+  devRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 18, marginTop: 10 },
+  devChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.3)' },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: 6 },
+  dot: { height: 6, borderRadius: 3, backgroundColor: '#fff' },
+  searchPill: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 18, marginBottom: 10, paddingHorizontal: 16, paddingVertical: 11, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.35)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' },
+  searchText: { flex: 1, fontSize: 15, opacity: 0.9 },
+  dock: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginHorizontal: 12, marginBottom: 8, paddingVertical: 4, borderRadius: 28, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, minHeight: 72 },
+});

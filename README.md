@@ -1,0 +1,105 @@
+# Orbit launcher
+
+Your own Android home screen, built with Expo SDK 58, React Native 0.88 and TypeScript. Ionicons everywhere, no emoji in the UI. The full feature spec lives in the "Orbit Launcher spec" Claude Doc.
+
+## What is in this build (M1)
+
+- **Home:** swipeable pages on an adjustable grid (3 to 7 columns), clock, date, greeting, mode chip, focus countdown and battery chip, system wallpaper shows through with an optional dim.
+- **Dock:** up to 6 apps per mode, plus a search pill above it.
+- **Drawer:** grid or list, fuzzy search (name, initials, package), letter rail, category tabs, sort by A to Z, most used or newest, new-app dots, suggestions row.
+- **Command bar** (in search): `timer 10m`, `alarm 6:30`, `note buy milk`, `call 0712345678`, `focus 25`, `mode study`, `torch`, `wifi` and other settings, `open spotify`, `uninstall x`, maths like `12*7+3`, URLs, web search.
+- **Gestures:** swipe up, swipe down, double tap, swipe in from the left edge and two-finger swipe up, each mapped to drawer, search, notifications, quick settings, notes, torch, modes, settings or any app.
+- **Long-press app menu:** add to home or dock, move, folder, rename, lock, mindful launch, daily limit, hide, app info, uninstall.
+- **Folders** with rename and colour.
+- **Privacy:** hidden apps, a private phrase in search that opens hidden apps after your fingerprint, and fingerprint-locked apps.
+- **Modes:** Everyday, Study and Night, each with its own dock, hidden categories, optional allowlist and schedule.
+- **Wellbeing:** mindful launch pause card, daily open limits, focus sessions that switch to Study mode, clean-up list of apps unused for 30 days.
+- **Smart suggestions** learned on the phone from the hour of day and recent use.
+- **Quick notes** card on home.
+- **Developer row** (Termux, Expo Go, GitHub) and device info.
+- **Backup:** export and import your setup as JSON, reset to defaults.
+- **Live app list:** installs and uninstalls show up straight away.
+- **Home button** while Orbit is open closes everything and goes back to page one. Back never exits the launcher.
+
+## Project layout
+
+```
+App.tsx                      root, overlays, gesture routing, Home and Back handling
+plugins/withLauncher.js      config plugin: HOME intent filter, launcher flags, wallpaper theme
+modules/launcher-apps/       local Expo module in Kotlin (app list, icons, launch, settings, torch, events)
+src/state/                   store, reducer, defaults (persisted with AsyncStorage)
+src/lib/                     search, calculator, command bar, native wrapper, theme
+src/screens/                 HomeScreen, Drawer, Sheets, Settings, AppPicker
+src/components/              AppIcon, HomeHeader, UI primitives
+```
+
+New features are meant to be added as new commands, new reducer actions and new settings, without removing existing ones.
+
+## Install dependencies
+
+```sh
+npm install
+npm run typecheck
+```
+
+## Option A: build the APK with EAS (works from Termux or Ubuntu)
+
+EAS builds in Expo's cloud, so your phone does not need the Android SDK.
+
+```sh
+npm install -g eas-cli
+eas login                    # your Expo account
+eas init                     # links the project, adds an owner and projectId to app.json
+npm run apk:eas              # same as: eas build -p android --profile preview
+```
+
+When it finishes, EAS prints a link and a QR code. Open it on the phone, download the APK, and install it (allow "install unknown apps" for your browser or file manager when Android asks).
+
+For a development build that reloads your JS changes live:
+
+```sh
+npm run dev:eas              # install that APK once
+npx expo start --dev-client  # then run Metro from Termux or Ubuntu
+```
+
+## Option B: build locally on Ubuntu
+
+You need JDK 17 or 21 and the Android SDK (Android Studio, or the command line tools with platform-tools, a recent platform and build-tools).
+
+```sh
+sudo apt install openjdk-17-jdk
+export ANDROID_HOME=$HOME/Android/Sdk
+export PATH=$PATH:$ANDROID_HOME/platform-tools
+
+npm run apk:local            # prebuild, then ./gradlew assembleRelease
+# APK: android/app/build/outputs/apk/release/app-release.apk
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+```
+
+The release build uses Expo's debug key so you can install it straight away. Before sharing it or publishing to the Play Store, make your own keystore (or let EAS manage one).
+
+With a phone plugged in over USB debugging, `npm run run:android` builds and installs a debug build in one go.
+
+## Option C: Termux on the phone
+
+Termux is great for running Metro and EAS, as in option A. A full Gradle build inside Termux is possible but slow and fragile (aapt2 and the SDK are not built for Termux), so use EAS for the APK.
+
+```sh
+pkg install nodejs-lts git
+npm install
+npx expo start               # preview mode in Expo Go, or --dev-client with a dev build
+```
+
+## Preview mode
+
+In Expo Go (or anywhere the native module is missing) Orbit shows a demo app list drawn with Ionicons, so you can try the UI. Launching apps, notifications and the torch need the real APK.
+
+## First run on the phone
+
+1. Install the APK and open Orbit.
+2. Long press empty space, then "Set Orbit as default home app", and pick Orbit.
+3. Press Home. Orbit is now your launcher. To go back, pick your old launcher in Android Settings > Apps > Default apps > Home app.
+
+## Not in this build yet (see the spec for M2 and M3)
+
+App shortcuts, notification dots, real usage stats, double-tap to lock the screen, contacts search, icon packs, Material You colours, hosting Android widgets, drag and drop on the home grid, NovaMesh and NovaNotes cards, Swahili.

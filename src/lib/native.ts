@@ -1,0 +1,149 @@
+import { Alert, Linking } from 'react-native';
+import LauncherApps from '../../modules/launcher-apps';
+import type { DeviceInfo } from '../../modules/launcher-apps';
+import type { AppEntry, IconName } from '../types';
+
+/** True when running as a real build with the Orbit native module. */
+export const hasNative = LauncherApps != null;
+
+const DEMO: Array<[string, string, IconName, string, string]> = [
+  ['WhatsApp', 'com.whatsapp', 'logo-whatsapp', '#25D366', 'social'],
+  ['Chrome', 'com.android.chrome', 'globe-outline', '#4285F4', 'other'],
+  ['Gmail', 'com.google.android.gm', 'mail-outline', '#EA4335', 'work'],
+  ['Phone', 'com.google.android.dialer', 'call-outline', '#34A853', 'other'],
+  ['Messages', 'com.google.android.apps.messaging', 'chatbubble-outline', '#1A73E8', 'social'],
+  ['Camera', 'com.android.camera', 'camera-outline', '#5F6368', 'media'],
+  ['Photos', 'com.google.android.apps.photos', 'images-outline', '#FBBC05', 'media'],
+  ['YouTube', 'com.google.android.youtube', 'logo-youtube', '#FF0000', 'media'],
+  ['Spotify', 'com.spotify.music', 'musical-notes-outline', '#1DB954', 'media'],
+  ['TikTok', 'com.zhiliaoapp.musically', 'logo-tiktok', '#111111', 'social'],
+  ['Instagram', 'com.instagram.android', 'logo-instagram', '#E1306C', 'social'],
+  ['X', 'com.twitter.android', 'logo-twitter', '#111111', 'social'],
+  ['Termux', 'com.termux', 'terminal-outline', '#000000', 'work'],
+  ['Expo Go', 'host.exp.exponent', 'code-slash-outline', '#000020', 'work'],
+  ['GitHub', 'com.github.android', 'logo-github', '#24292F', 'work'],
+  ['Calendar', 'com.google.android.calendar', 'calendar-outline', '#1A73E8', 'work'],
+  ['Clock', 'com.google.android.deskclock', 'alarm-outline', '#5E97F6', 'other'],
+  ['Maps', 'com.google.android.apps.maps', 'map-outline', '#34A853', 'maps'],
+  ['Settings', 'com.android.settings', 'settings-outline', '#5F6368', 'other'],
+  ['Play Store', 'com.android.vending', 'logo-google-playstore', '#01875F', 'other'],
+  ['Files', 'com.google.android.documentsui', 'folder-outline', '#F9AB00', 'other'],
+  ['M-Pesa', 'com.safaricom.mpesa.lifestyle', 'wallet-outline', '#4CAF50', 'other'],
+  ['Calculator', 'com.google.android.calculator', 'calculator-outline', '#FF7043', 'other'],
+  ['Notes', 'com.novasec.notes', 'document-text-outline', '#7C9CFF', 'work'],
+  ['Telegram', 'org.telegram.messenger', 'paper-plane-outline', '#229ED9', 'social'],
+  ['Discord', 'com.discord', 'logo-discord', '#5865F2', 'social'],
+  ['Netflix', 'com.netflix.mediaclient', 'film-outline', '#E50914', 'media'],
+  ['Duolingo', 'com.duolingo', 'school-outline', '#58CC02', 'other'],
+];
+
+export function demoApps(): AppEntry[] {
+  return DEMO.map(([label, pkg, demoIcon, demoColor, category]) => ({
+    key: `${pkg}/main`,
+    pkg,
+    activity: null,
+    label,
+    category,
+    installedAt: 0,
+    system: false,
+    demoIcon,
+    demoColor,
+  })).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+export async function loadApps(): Promise<AppEntry[]> {
+  if (!LauncherApps) return demoApps();
+  const list = await LauncherApps.getInstalledApps();
+  return list.map((a) => ({ ...a, activity: a.activity || null }));
+}
+
+const iconMemo = new Map<string, Promise<string>>();
+export function getIcon(app: AppEntry, size: number): Promise<string> | null {
+  if (!LauncherApps || app.demoIcon) return null;
+  const id = `${app.key}@${size}`;
+  let p = iconMemo.get(id);
+  if (!p) {
+    p = LauncherApps.getAppIcon(app.pkg, app.activity, size).catch((e) => {
+      iconMemo.delete(id);
+      throw e;
+    });
+    iconMemo.set(id, p);
+  }
+  return p;
+}
+
+export async function clearIcons() {
+  iconMemo.clear();
+  if (LauncherApps) await LauncherApps.clearIconCache();
+}
+
+function demoNotice(what: string) {
+  Alert.alert('Preview mode', `${what} works in the installed Orbit app. You are running a preview without the native module.`);
+}
+
+async function guard(what: string, fn: () => Promise<unknown>) {
+  if (!LauncherApps) return demoNotice(what);
+  try {
+    await fn();
+  } catch (e: any) {
+    Alert.alert('Could not do that', String(e?.message ?? e));
+  }
+}
+
+export const native = {
+  launch: (app: AppEntry) => guard(`Opening ${app.label}`, () => LauncherApps!.launchApp(app.pkg, app.activity)),
+  appInfo: (pkg: string) => guard('App info', () => LauncherApps!.openAppInfo(pkg)),
+  uninstall: (pkg: string) => guard('Uninstall', () => LauncherApps!.uninstallApp(pkg)),
+  isDefault: (): boolean => (LauncherApps ? LauncherApps.isDefaultLauncher() : false),
+  homeSettings: () => guard('Default home picker', () => LauncherApps!.openHomeSettings()),
+  notifications: () => guard('Notifications', () => LauncherApps!.expandNotifications(false)),
+  quickSettings: () => guard('Quick settings', () => LauncherApps!.expandNotifications(true)),
+  systemSettings: (action: string) => guard('System settings', () => LauncherApps!.openSystemSettings(action)),
+  webSearch: async (q: string) => {
+    if (!LauncherApps) return Linking.openURL('https://www.google.com/search?q=' + encodeURIComponent(q));
+    return guard('Web search', () => LauncherApps!.webSearch(q));
+  },
+  openUrl: async (url: string) => {
+    if (!LauncherApps) return Linking.openURL(url);
+    return guard('Open link', () => LauncherApps!.openUrl(url));
+  },
+  timer: (sec: number, msg: string | null) => guard('Timer', () => LauncherApps!.setTimer(sec, msg)),
+  alarm: (h: number, m: number, msg: string | null) => guard('Alarm', () => LauncherApps!.setAlarm(h, m, msg)),
+  dial: (num: string) => guard('Dialer', () => LauncherApps!.openDialer(num)),
+  clock: () => guard('Clock', () => LauncherApps!.openClock()),
+  calendar: () => guard('Calendar', () => LauncherApps!.openCalendar()),
+  torch: () => guard('Torch', () => LauncherApps!.toggleTorch()),
+  deviceInfo: (): DeviceInfo | null => (LauncherApps ? LauncherApps.getDeviceInfo() : null),
+};
+
+export function onPackagesChanged(cb: () => void): () => void {
+  if (!LauncherApps) return () => {};
+  const sub = LauncherApps.addListener('onPackagesChanged', cb);
+  return () => sub.remove();
+}
+
+export function onHomePressed(cb: () => void): () => void {
+  if (!LauncherApps) return () => {};
+  const sub = LauncherApps.addListener('onHomePressed', cb);
+  return () => sub.remove();
+}
+
+export const SYSTEM_SETTINGS: Array<{ words: string[]; label: string; action: string; icon: IconName }> = [
+  { words: ['wifi', 'wi-fi', 'internet'], label: 'Wi-Fi settings', action: 'android.settings.WIFI_SETTINGS', icon: 'wifi-outline' },
+  { words: ['bluetooth', 'bt'], label: 'Bluetooth settings', action: 'android.settings.BLUETOOTH_SETTINGS', icon: 'bluetooth-outline' },
+  { words: ['battery', 'power'], label: 'Battery settings', action: 'android.intent.action.POWER_USAGE_SUMMARY', icon: 'battery-half-outline' },
+  { words: ['display', 'brightness', 'screen'], label: 'Display settings', action: 'android.settings.DISPLAY_SETTINGS', icon: 'sunny-outline' },
+  { words: ['sound', 'volume', 'ringtone'], label: 'Sound settings', action: 'android.settings.SOUND_SETTINGS', icon: 'volume-high-outline' },
+  { words: ['data', 'mobile data', 'sim'], label: 'Mobile data settings', action: 'android.settings.DATA_ROAMING_SETTINGS', icon: 'cellular-outline' },
+  { words: ['hotspot', 'tether'], label: 'Hotspot and tethering', action: 'android.settings.WIRELESS_SETTINGS', icon: 'radio-outline' },
+  { words: ['location', 'gps'], label: 'Location settings', action: 'android.settings.LOCATION_SOURCE_SETTINGS', icon: 'location-outline' },
+  { words: ['apps', 'applications'], label: 'Apps settings', action: 'android.settings.APPLICATION_SETTINGS', icon: 'apps-outline' },
+  { words: ['storage'], label: 'Storage settings', action: 'android.settings.INTERNAL_STORAGE_SETTINGS', icon: 'server-outline' },
+  { words: ['developer', 'dev options', 'adb'], label: 'Developer options', action: 'android.settings.APPLICATION_DEVELOPMENT_SETTINGS', icon: 'construct-outline' },
+  { words: ['accessibility'], label: 'Accessibility settings', action: 'android.settings.ACCESSIBILITY_SETTINGS', icon: 'accessibility-outline' },
+  { words: ['security', 'lock screen', 'fingerprint'], label: 'Security settings', action: 'android.settings.SECURITY_SETTINGS', icon: 'shield-checkmark-outline' },
+  { words: ['airplane', 'flight mode'], label: 'Airplane mode', action: 'android.settings.AIRPLANE_MODE_SETTINGS', icon: 'airplane-outline' },
+  { words: ['wallpaper'], label: 'Wallpaper picker', action: 'android.intent.action.SET_WALLPAPER', icon: 'image-outline' },
+  { words: ['settings', 'system'], label: 'Phone settings', action: 'android.settings.SETTINGS', icon: 'settings-outline' },
+  { words: ['home app', 'default launcher', 'launcher'], label: 'Default home app', action: 'android.settings.HOME_SETTINGS', icon: 'home-outline' },
+];
