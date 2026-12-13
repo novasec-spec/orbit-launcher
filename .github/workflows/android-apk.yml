@@ -53,20 +53,33 @@ jobs:
           ORBIT_KEYSTORE_PASSWORD: ${{ secrets.ORBIT_KEYSTORE_PASSWORD }}
         run: |
           SIGN=()
+          SIGNED=debug
           if [ -n "$ORBIT_KEYSTORE_B64" ] && [ -n "$ORBIT_KEYSTORE_PASSWORD" ]; then
-            echo "$ORBIT_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/orbit.keystore"
-            SIGN=(
-              "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/orbit.keystore"
-              "-Pandroid.injected.signing.store.password=$ORBIT_KEYSTORE_PASSWORD"
-              "-Pandroid.injected.signing.key.alias=orbit"
-              "-Pandroid.injected.signing.key.password=$ORBIT_KEYSTORE_PASSWORD"
-            )
-            echo "ORBIT_SIGNED=orbit" >> "$GITHUB_ENV"
-            echo "Signing with the Orbit key"
+            # Accept the password alone or the whole password file pasted in:
+            # take the text after the last "password:" and trim spaces and line ends.
+            PW="$ORBIT_KEYSTORE_PASSWORD"
+            if printf '%s' "$PW" | grep -qi 'password:'; then
+              PW=$(printf '%s' "$PW" | grep -i 'password:' | tail -1 | sed -E 's/.*[Pp]assword:[[:space:]]*//')
+            fi
+            PW=$(printf '%s' "$PW" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+            echo "::add-mask::$PW"
+            printf '%s' "$ORBIT_KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/orbit.keystore" || true
+            if keytool -list -keystore "$RUNNER_TEMP/orbit.keystore" -storepass "$PW" -alias orbit > /dev/null 2>&1; then
+              SIGN=(
+                "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/orbit.keystore"
+                "-Pandroid.injected.signing.store.password=$PW"
+                "-Pandroid.injected.signing.key.alias=orbit"
+                "-Pandroid.injected.signing.key.password=$PW"
+              )
+              SIGNED=orbit
+              echo "Signing with the Orbit key"
+            else
+              echo "::warning::The Orbit key secrets are set, but the keystore would not open with that password. Check ORBIT_KEYSTORE_B64 and ORBIT_KEYSTORE_PASSWORD. Signing with a debug key for now."
+            fi
           else
-            echo "ORBIT_SIGNED=debug" >> "$GITHUB_ENV"
             echo "No Orbit key in repo secrets, signing with a debug key"
           fi
+          echo "ORBIT_SIGNED=$SIGNED" >> "$GITHUB_ENV"
           ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a "${SIGN[@]}"
 
       - name: Show the APK signature
