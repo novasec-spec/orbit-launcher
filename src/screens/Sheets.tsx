@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppGlyph, AppIcon } from '../components/AppIcon';
 import { Button, Field, Row, Sheet } from '../components/ui';
-import { native } from '../lib/native';
+import { canUseShortcuts, getShortcuts, hasNative, native, Shortcut, startShortcut } from '../lib/native';
 import { ACCENTS, Palette } from '../lib/theme';
 import { useStore } from '../state/store';
 import type { AppEntry } from '../types';
@@ -18,6 +18,17 @@ export function AppSheet({ target, onClose, p, pick }: { target: { app: AppEntry
     setRenaming(false);
     setName(target ? labelOf(target.app) : '');
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 0.4: the app's own shortcuts (new chat, scan, etc.).
+  const [shortcuts, setShortcuts] = useState<Shortcut[]>([]);
+  useEffect(() => {
+    setShortcuts([]);
+    if (!target) return;
+    let alive = true;
+    getShortcuts(target.app.pkg).then((list) => alive && setShortcuts(list));
+    return () => {
+      alive = false;
+    };
+  }, [target]);
   if (!target) return null;
   const { app, homeId } = target;
   const key = app.key;
@@ -99,6 +110,20 @@ export function AppSheet({ target, onClose, p, pick }: { target: { app: AppEntry
         </View>
       ) : (
         <>
+          {shortcuts.length ? (
+            <View style={[styles.shortcuts, { borderColor: p.border }]}>
+              {shortcuts.map((sc) => (
+                <Pressable key={sc.id} onPress={done(() => startShortcut(app.pkg, sc.id))} style={({ pressed }) => [styles.shortcut, { opacity: pressed ? 0.6 : 1 }]} accessibilityRole="button" accessibilityLabel={sc.longLabel || sc.label}>
+                  {sc.icon ? <Image source={{ uri: sc.icon }} style={styles.shortcutIcon} /> : <Ionicons name="flash-outline" size={20} color={p.accent} style={{ width: 26, textAlign: 'center' }} />}
+                  <Text style={{ color: p.text, fontSize: 15, flex: 1 }} numberOfLines={1}>
+                    {sc.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : hasNative && !canUseShortcuts() ? (
+            <Text style={{ color: p.textDim, fontSize: 12, marginBottom: 6 }}>Set Orbit as your default home app to see this app's shortcuts here.</Text>
+          ) : null}
           {onHome && homeId ? (
             <>
               <Row p={p} icon="remove-circle-outline" title="Remove from home" onPress={done(() => dispatch({ type: 'REMOVE_HOME', id: homeId }))} />
@@ -359,6 +384,9 @@ export function LauncherMenu({ visible, onClose, p, openSettings, openNotes, ope
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', gap: 14, alignItems: 'center', paddingVertical: 10 },
   title: { fontSize: 20, fontWeight: '700' },
+  shortcuts: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 4, marginBottom: 6 },
+  shortcut: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 4 },
+  shortcutIcon: { width: 26, height: 26, borderRadius: 7 },
   folderGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 8 },
   colors: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginVertical: 8 },
   swatch: { width: 30, height: 30, borderRadius: 15 },

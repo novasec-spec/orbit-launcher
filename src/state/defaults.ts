@@ -38,6 +38,9 @@ export const DEFAULT_SETTINGS: Settings = {
   showMostUsed: true,
   autoAddMostUsed: true,
   useSystemUsage: true,
+  classicIcons: 'rounded',
+  notificationDots: true,
+  notificationCounts: true,
 };
 
 export const DEFAULT_MODES: Mode[] = [

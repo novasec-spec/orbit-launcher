@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -23,6 +24,7 @@ import android.os.Build
 import android.os.Process
 import android.provider.AlarmClock
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -45,11 +47,15 @@ class LauncherAppsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("LauncherApps")
 
-    Events("onPackagesChanged", "onHomePressed")
+    Events("onPackagesChanged", "onHomePressed", "onNotificationsChanged")
 
-    OnCreate { registerPackageReceiver() }
+    OnCreate {
+      registerPackageReceiver()
+      OrbitNotificationService.onChange = { counts -> sendEvent("onNotificationsChanged", mapOf("counts" to counts)) }
+    }
 
     OnDestroy {
+      OrbitNotificationService.onChange = null
       packageReceiver?.let { runCatching { context.unregisterReceiver(it) } }
       packageReceiver = null
     }
@@ -285,6 +291,117 @@ class LauncherAppsModule : Module() {
         }
     }
 
+    // 0.4: rounded icon for the Classic look. White plates are swapped for a
+    // tinted tile ("dark") or a colour tile ("color").
+    AsyncFunction("getAppIconRounded") { pkg: String, activity: String?, size: Int, style: String ->
+      val px = size.coerceIn(48, 256)
+      val st = if (style == "color") "color" else "dark"
+      val dir = File(context.cacheDir, "orbit-icons").apply { mkdirs() }
+      val safe = "rd_${st}_${pkg}_${activity ?: "main"}_$px".replace(Regex("[^A-Za-z0-9_.]"), "_")
+      val file = File(dir, "$safe.png")
+      if (!file.exists()) {
+        val pm = context.packageManager
+        val drawable: Drawable = runCatching {
+          if (activity != null) pm.getActivityIcon(ComponentName(pkg, activity)) else pm.getApplicationIcon(pkg)
+        }.getOrElse { pm.defaultActivityIcon }
+        val bmp = IconStyler.rounded(drawable, px, st == "color")
+        FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      }
+      Uri.fromFile(file).toString()
+    }
+
+    // 0.4: app shortcuts (long press menu). Android only shares them with
+    // the phone's default home app.
+    Function("canUseShortcuts") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) false
+      else runCatching { (context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps).hasShortcutHostPermission() }.getOrDefault(false)
+    }
+
+    AsyncFunction("getShortcuts") { pkg: String ->
+      val none = emptyList<Map<String, Any?>>()
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return@AsyncFunction none
+      val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+      if (!runCatching { la.hasShortcutHostPermission() }.getOrDefault(false)) return@AsyncFunction none
+      val q = LauncherApps.ShortcutQuery()
+        .setPackage(pkg)
+        .setQueryFlags(
+          LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+            LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+            LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+        )
+      val list = runCatching { la.getShortcuts(q, Process.myUserHandle()) }.getOrNull() ?: return@AsyncFunction none
+      val dir = File(context.cacheDir, "orbit-icons").apply { mkdirs() }
+      val density = context.resources.displayMetrics.densityDpi
+      list
+        .filter { it.isEnabled }
+        .sortedWith(compareBy({ if (it.isDynamic) 1 else 0 }, { it.rank }))
+        .distinctBy { it.id }
+        .take(6)
+        .map { si ->
+          val safe = "sc_${pkg}_${si.id.hashCode()}_${si.lastChangedTimestamp}".replace(Regex("[^A-Za-z0-9_.-]"), "_")
+          val file = File(dir, "$safe.png")
+          val icon: String? = runCatching {
+            if (!file.exists()) {
+              val d = la.getShortcutIconDrawable(si, density) ?: return@runCatching null
+              val bmp = drawableToBitmap(d, 96)
+              FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            Uri.fromFile(file).toString()
+          }.getOrNull()
+          mapOf(
+            "id" to si.id,
+            "label" to (si.shortLabel?.toString() ?: si.id),
+            "longLabel" to si.longLabel?.toString(),
+            "icon" to icon
+          )
+        }
+    }
+
+    AsyncFunction("startShortcut") { pkg: String, id: String ->
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) throw Exceptions.IllegalStateException("Shortcuts need Android 7.1 or newer")
+      val la = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+      la.startShortcut(pkg, id, null, null, Process.myUserHandle())
+      true
+    }
+
+    // 0.4: notification dots. Needs Notification access for Orbit.
+    Function("hasNotificationAccess") { hasNotificationAccess() }
+
+    Function("getNotificationCounts") {
+      if (hasNotificationAccess() && !OrbitNotificationService.connected && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        runCatching { NotificationListenerService.requestRebind(ComponentName(context, OrbitNotificationService::class.java)) }
+      }
+      OrbitNotificationService.counts
+    }
+
+    AsyncFunction("openNotificationAccess") {
+      val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+          .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(context, OrbitNotificationService::class.java).flattenToString())
+      } else {
+        Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+      }
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      runCatching { startFromBestContext(intent) }.getOrElse {
+        startFromBestContext(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      }
+      true
+    }
+
+    // 0.4: lock the screen from a gesture (Android 9+, needs Orbit's
+    // accessibility service switched on).
+    Function("hasLockAccess") { OrbitLockService.instance != null || lockServiceEnabled() }
+
+    AsyncFunction("lockScreen") {
+      val svc = OrbitLockService.instance ?: throw Exceptions.IllegalStateException("Turn on Orbit screen lock in Accessibility settings first")
+      svc.lock()
+    }
+
+    AsyncFunction("openAccessibilitySettings") {
+      startFromBestContext(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      true
+    }
+
     Function("getDeviceInfo") {
       mapOf(
         "release" to Build.VERSION.RELEASE,
@@ -305,6 +422,16 @@ class LauncherAppsModule : Module() {
       ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
     }
     return mode == AppOpsManager.MODE_ALLOWED
+  }
+
+  private fun hasNotificationAccess(): Boolean {
+    val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
+    return enabled.contains(context.packageName + "/")
+  }
+
+  private fun lockServiceEnabled(): Boolean {
+    val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+    return enabled.split(':').any { it.startsWith(context.packageName + "/") && it.endsWith("OrbitLockService") }
   }
 
   private fun startFromBestContext(intent: Intent) {

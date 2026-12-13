@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orbit_lock_description">Lets Orbit lock the screen when you double tap the home screen. Orbit reads nothing on your screen.</string>
+  <string name="orbit_lock_label">Orbit screen lock</string>
+  <string name="orbit_dots_label">Orbit notification dots</string>
+</resources>

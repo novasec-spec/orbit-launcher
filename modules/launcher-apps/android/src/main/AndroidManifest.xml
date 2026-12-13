@@ -11,4 +11,27 @@
       <data android:scheme="https" />
     </intent>
   </queries>
+  <application>
+    <!-- 0.4: notification dots on app icons -->
+    <service
+      android:name="expo.modules.launcherapps.OrbitNotificationService"
+      android:label="@string/orbit_dots_label"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+    <!-- 0.4: double tap to lock -->
+    <service
+      android:name="expo.modules.launcherapps.OrbitLockService"
+      android:label="@string/orbit_lock_label"
+      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+      </intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/orbit_lock_service" />
+    </service>
+  </application>
 </manifest>

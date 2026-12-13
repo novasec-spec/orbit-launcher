@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Glass } from '../liquid/Glass';
 import { shade } from '../liquid/wallpapers';
-import { getIcon, getIconSquare } from '../lib/native';
+import { getIconRounded, getIconSquare } from '../lib/native';
+import { ClassicIconContext, useNotificationDot } from '../lib/iconContext';
 import { wallpaperText } from '../lib/theme';
 import type { AppEntry, Folder } from '../types';
 
@@ -16,15 +17,16 @@ export const AppGlyph = memo(function AppGlyph({ app, size, liquid }: { app: App
 });
 
 const ClassicGlyph = memo(function ClassicGlyph({ app, size }: { app: AppEntry; size: number }) {
+  const style = useContext(ClassicIconContext);
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    const p = getIcon(app, Math.round(Math.min(256, size * 2.5)));
+    const p = getIconRounded(app, Math.round(Math.min(256, size * 2.5)), style);
     p?.then((u) => alive && setUri(u)).catch(() => {});
     return () => {
       alive = false;
     };
-  }, [app.key, size]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [app.key, size, style]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (app.demoIcon) {
     return (
@@ -33,7 +35,8 @@ const ClassicGlyph = memo(function ClassicGlyph({ app, size }: { app: AppEntry; 
       </View>
     );
   }
-  if (!uri) return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: 'rgba(255,255,255,0.12)' }} />;
+  const r = style === 'original' ? size / 2 : size * 0.26;
+  if (!uri) return <View style={{ width: size, height: size, borderRadius: r, backgroundColor: 'rgba(255,255,255,0.12)' }} />;
   return <Image source={{ uri }} style={{ width: size, height: size }} fadeDuration={0} />;
 });
 
@@ -133,8 +136,23 @@ export const AppIcon = memo(function AppIcon(props: Props) {
   return <ClassicAppIcon {...props} />;
 });
 
+/** 0.4: red dot (with a count) for apps that have unread notifications. */
+function NotificationDot({ pkg }: { pkg: string }) {
+  const dot = useNotificationDot(pkg);
+  if (!dot) return null;
+  if (!dot.showCount) return <View style={styles.notifDot} />;
+  const text = dot.count > 99 ? '99+' : String(dot.count);
+  return (
+    <View style={[styles.notifCount, text.length > 1 && { paddingHorizontal: 5 }]}>
+      <Text style={styles.notifText}>{text}</Text>
+    </View>
+  );
+}
+
 function Badges({ app, locked, mindful }: { app: AppEntry; locked?: boolean; mindful?: boolean }) {
   const isNew = app.installedAt > 0 && Date.now() - app.installedAt < NEW_MS;
+  const dot = useNotificationDot(app.pkg);
+  if (dot) return <><NotificationDot pkg={app.pkg} />{locked || mindful ? <View style={styles.badge}><Ionicons name={locked ? 'lock-closed' : 'leaf'} size={11} color="#fff" /></View> : null}</>;
   if (locked)
     return (
       <View style={styles.badge}>
@@ -185,7 +203,6 @@ function LiquidAppIcon({ app, label, size, showLabel, labelColor, onWallpaper, l
 }
 
 function ClassicAppIcon({ app, label, size, showLabel, labelColor, onWallpaper, locked, mindful, dimmed, width, onPress, onLongPress }: Props) {
-  const isNew = app.installedAt > 0 && Date.now() - app.installedAt < NEW_MS;
   return (
     <Pressable
       onPress={onPress}
@@ -197,17 +214,7 @@ function ClassicAppIcon({ app, label, size, showLabel, labelColor, onWallpaper, 
     >
       <View>
         <AppGlyph app={app} size={size} />
-        {locked ? (
-          <View style={styles.badge}>
-            <Ionicons name="lock-closed" size={11} color="#fff" />
-          </View>
-        ) : mindful ? (
-          <View style={styles.badge}>
-            <Ionicons name="leaf" size={11} color="#fff" />
-          </View>
-        ) : isNew ? (
-          <View style={styles.newDot} />
-        ) : null}
+        <Badges app={app} locked={locked} mindful={mindful} />
       </View>
       {showLabel ? (
         <Text numberOfLines={1} style={[styles.label, onWallpaper ? wallpaperText : { color: labelColor }]}>
@@ -291,5 +298,8 @@ const styles = StyleSheet.create({
   liquidOnWall: { color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   remove: { position: 'absolute', left: -7, top: -7 },
   removeInner: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  notifDot: { position: 'absolute', right: -2, top: -2, width: 12, height: 12, borderRadius: 6, backgroundColor: '#FF3B30', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.9)' },
+  notifCount: { position: 'absolute', right: -6, top: -6, minWidth: 19, height: 19, borderRadius: 10, backgroundColor: '#FF3B30', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.9)' },
+  notifText: { color: '#fff', fontSize: 11, fontWeight: '700', lineHeight: 13 },
   folder: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', borderWidth: 1, padding: 3 },
 });

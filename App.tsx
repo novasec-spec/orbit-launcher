@@ -1,8 +1,9 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { Alert, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { native, onHomePressed } from './src/lib/native';
+import { hasLockAccess, lockScreen, native, onHomePressed, openAccessibilitySettings } from './src/lib/native';
+import { ClassicIconContext, NotificationDotsContext, useNotificationCounts } from './src/lib/iconContext';
 import { usePalette } from './src/lib/theme';
 import { AppPicker, PickerRequest } from './src/screens/AppPicker';
 import { Drawer } from './src/screens/Drawer';
@@ -67,6 +68,19 @@ function Launcher() {
         case 'torch': return native.torch();
         case 'focus': return setOverlay('modes');
         case 'controlCentre': return setOverlay('control');
+        case 'lock': {
+          if (hasLockAccess()) return lockScreen();
+          Alert.alert(
+            'Turn on Orbit screen lock',
+            'To lock the phone with a gesture, Android needs Orbit screen lock switched on in Accessibility settings. It reads nothing on your screen.\n\nIf Android says the setting is restricted, open App info for Orbit, tap the three dots, choose "Allow restricted settings", then try again.',
+            [
+              { text: 'Not now', style: 'cancel' },
+              { text: 'App info', onPress: () => native.appInfo('com.novasec.orbit') },
+              { text: 'Open settings', onPress: () => openAccessibilitySettings() },
+            ]
+          );
+          return;
+        }
         case 'app': {
           const app = appMap.get(action.key);
           if (app) launch(app);
@@ -78,11 +92,23 @@ function Launcher() {
   );
 
   const pick = useCallback((r: PickerRequest) => setPicker(r), []);
+
+  // 0.4: notification dots follow the app coming back to the front, so
+  // turning on access in Android settings shows dots straight away.
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => setAppActive(st === 'active'));
+    return () => sub.remove();
+  }, []);
+  const counts = useNotificationCounts(state.settings.notificationDots, appActive);
+  const dots = React.useMemo(() => (counts ? { counts, showCount: state.settings.notificationCounts } : null), [counts, state.settings.notificationCounts]);
   const openAppSheet = useCallback((app: AppEntry, homeId?: string) => setAppSheet({ app, homeId }), []);
 
   if (!ready) return <View style={styles.root} />;
 
   return (
+    <ClassicIconContext.Provider value={state.settings.classicIcons ?? 'rounded'}>
+    <NotificationDotsContext.Provider value={dots}>
     <View style={styles.root}>
       <StatusBar style="light" />
       <GlassStage settings={state.settings}>
@@ -133,6 +159,8 @@ function Launcher() {
       <AppPicker req={picker} onClose={() => setPicker(null)} p={p} />
       <MindfulCard p={p} />
     </View>
+    </NotificationDotsContext.Provider>
+    </ClassicIconContext.Provider>
   );
 }
 

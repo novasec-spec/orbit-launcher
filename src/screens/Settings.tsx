@@ -1,14 +1,14 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import React, { useMemo, useState } from 'react';
-import { Alert, Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, AppState, Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Button, Chips, Field, Row, SectionTitle, Sheet, Stepper, SwitchRow } from '../components/ui';
-import { clearIcons, hasNative, native, openUsageAccess } from '../lib/native';
+import { clearIcons, hasLockAccess, hasNative, hasNotificationAccess, native, openAccessibilitySettings, openNotificationAccess, openUsageAccess } from '../lib/native';
 import { ACCENTS, Palette } from '../lib/theme';
 import { SCENES, WALLPAPERS } from '../liquid/wallpapers';
 import { useStore } from '../state/store';
-import type { GestureAction, GestureName, Mode } from '../types';
+import type { ClassicIconStyle, GestureAction, GestureName, Mode } from '../types';
 import type { PickerRequest } from './AppPicker';
 
 const GESTURES: Array<{ name: GestureName; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = [
@@ -29,6 +29,7 @@ const ACTIONS: Array<{ value: GestureAction['type']; label: string }> = [
   { value: 'torch', label: 'Torch' },
   { value: 'focus', label: 'Modes and focus' },
   { value: 'controlCentre', label: 'Control Centre' },
+  { value: 'lock', label: 'Lock the screen' },
   { value: 'settings', label: 'Orbit settings' },
   { value: 'app', label: 'Open an app' },
 ];
@@ -39,6 +40,15 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
   const { state, dispatch, apps, appMap, labelOf, refreshApps, authenticate, usageAccess, refreshSystemUsage, mostUsed } = useStore();
   const s = state.settings;
   const set = (patch: Partial<typeof s>) => dispatch({ type: 'SET_SETTINGS', patch });
+  // 0.4: re-read Android permissions when coming back from Android settings.
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && bump((n) => n + 1));
+    return () => sub.remove();
+  }, []);
+  const notifAccess = hasNotificationAccess();
+  const lockAccess = hasLockAccess();
+  const usesLock = Object.values(s.gestures).some((g) => g.type === 'lock');
   const [openGesture, setOpenGesture] = useState<GestureName | null>(null);
   const [openMode, setOpenMode] = useState<string | null>(null);
   const [importText, setImportText] = useState('');
@@ -123,7 +133,21 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
           <SwitchRow p={p} icon="options-outline" title="Control Centre" subtitle="Swipe down on the right half of the home screen" value={s.controlCentre} onChange={(controlCentre) => set({ controlCentre })} />
           <Text style={{ color: p.textDim, fontSize: 12 }}>Long press empty space to edit the home screen. Icons wobble, and the minus button takes them off.</Text>
         </>
-      ) : null}
+      ) : (
+        <>
+          <Text style={{ color: p.textDim, fontSize: 12, marginTop: 6 }}>App icons. Rounded swaps the white squares and circles behind icons for a tile that suits the app.</Text>
+          <Chips<ClassicIconStyle>
+            p={p}
+            value={s.classicIcons ?? 'rounded'}
+            onChange={(classicIcons) => set({ classicIcons })}
+            options={[
+              { value: 'rounded', label: 'Rounded', icon: 'square-outline' },
+              { value: 'colour', label: 'Colour tiles', icon: 'color-palette-outline' },
+              { value: 'original', label: 'As the app made it', icon: 'ellipse-outline' },
+            ]}
+          />
+        </>
+      )}
 
       <SectionTitle p={p}>Most used apps</SectionTitle>
       {s.look === 'liquid' ? (
@@ -140,6 +164,15 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       <Text style={{ color: p.textDim, fontSize: 12, marginTop: 4 }}>
         {mostUsed.length ? `Right now: ${mostUsed.slice(0, 5).map((a) => labelOf(a)).join(', ')}` : 'Open a few apps from Orbit and they show up here.'}
       </Text>
+
+      <SectionTitle p={p}>Notification dots</SectionTitle>
+      <SwitchRow p={p} icon="notifications-outline" title="Dots on app icons" subtitle="A red dot on apps that have notifications waiting" value={s.notificationDots} onChange={(notificationDots) => set({ notificationDots })} />
+      {s.notificationDots ? (
+        <SwitchRow p={p} icon="keypad-outline" title="Show the number" subtitle="Shows how many, not only a dot" value={s.notificationCounts} onChange={(notificationCounts) => set({ notificationCounts })} />
+      ) : null}
+      {hasNative && s.notificationDots && !notifAccess ? (
+        <Row p={p} icon="key-outline" title="Turn on Notification access" subtitle="Pick Orbit and switch it on. Orbit only counts notifications per app and reads nothing in them. If Android says it's restricted, open Orbit's App info, tap the three dots and allow restricted settings." onPress={() => openNotificationAccess()} right={<Ionicons name="chevron-forward" size={20} color={p.textDim} />} />
+      ) : null}
 
       <SectionTitle p={p}>Appearance</SectionTitle>
       <Chips p={p} value={s.theme} onChange={(theme) => set({ theme })} options={[{ value: 'system', label: 'System', icon: 'phone-portrait-outline' }, { value: 'light', label: 'Light', icon: 'sunny-outline' }, { value: 'dark', label: 'Dark', icon: 'moon-outline' }]} />
@@ -165,6 +198,9 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       <SwitchRow p={p} icon="lock-closed-outline" title="Lock layout" value={s.lockLayout} onChange={(lockLayout) => set({ lockLayout })} />
 
       <SectionTitle p={p}>Gestures</SectionTitle>
+      {hasNative && usesLock && !lockAccess ? (
+        <Row p={p} icon="lock-closed-outline" title="Turn on Orbit screen lock" subtitle="Needed for the lock gesture. In Accessibility settings, pick Orbit screen lock and switch it on. It reads nothing on your screen." onPress={() => openAccessibilitySettings()} right={<Ionicons name="chevron-forward" size={20} color={p.textDim} />} />
+      ) : null}
       {GESTURES.map((g) => (
         <View key={g.name}>
           <Row p={p} icon={g.icon} title={g.label} subtitle={actionLabel(s.gestures[g.name])} onPress={() => setOpenGesture(openGesture === g.name ? null : g.name)} right={<Ionicons name={openGesture === g.name ? 'chevron-up' : 'chevron-down'} size={20} color={p.textDim} />} />
@@ -264,7 +300,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       />
 
       <SectionTitle p={p}>About</SectionTitle>
-      <Row p={p} icon="planet-outline" title="Orbit launcher 0.3.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
+      <Row p={p} icon="planet-outline" title="Orbit launcher 0.4.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
     </Sheet>
   );
 }

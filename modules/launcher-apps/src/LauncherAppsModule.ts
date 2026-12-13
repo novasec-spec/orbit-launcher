@@ -1,6 +1,6 @@
 import { NativeModule, requireOptionalNativeModule } from 'expo';
 
-import type { DeviceInfo, LauncherAppsModuleEvents, NativeApp, NativeUsage } from './LauncherApps.types';
+import type { DeviceInfo, LauncherAppsModuleEvents, NativeApp, NativeShortcut, NativeUsage } from './LauncherApps.types';
 
 declare class LauncherAppsModule extends NativeModule<LauncherAppsModuleEvents> {
   getInstalledApps(): Promise<NativeApp[]>;
@@ -29,6 +29,20 @@ declare class LauncherAppsModule extends NativeModule<LauncherAppsModuleEvents> 
   hasUsageAccess(): boolean;
   /** 0.3: foreground time per app over the last `days` days. Empty without Usage access. */
   getUsageStats(days: number): Promise<NativeUsage[]>;
+  /** 0.4: rounded Classic icon; style 'dark' or 'color' sets the tile used instead of a white plate. */
+  getAppIconRounded(pkg: string, activity: string | null, size: number, style: string): Promise<string>;
+  /** 0.4: true when Android shares app shortcuts with Orbit (it is the default home app). */
+  canUseShortcuts(): boolean;
+  getShortcuts(pkg: string): Promise<NativeShortcut[]>;
+  startShortcut(pkg: string, id: string): Promise<boolean>;
+  /** 0.4: notification dots. */
+  hasNotificationAccess(): boolean;
+  getNotificationCounts(): Record<string, number>;
+  openNotificationAccess(): Promise<boolean>;
+  /** 0.4: lock the screen from a gesture. */
+  hasLockAccess(): boolean;
+  lockScreen(): Promise<boolean>;
+  openAccessibilitySettings(): Promise<boolean>;
 }
 
 /**

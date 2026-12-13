@@ -1,7 +1,7 @@
 import { Alert, Linking } from 'react-native';
 import LauncherApps from '../../modules/launcher-apps';
-import type { DeviceInfo } from '../../modules/launcher-apps';
-import type { AppEntry, IconName, SystemUsage } from '../types';
+import type { DeviceInfo, NativeShortcut } from '../../modules/launcher-apps';
+import type { AppEntry, ClassicIconStyle, IconName, SystemUsage } from '../types';
 
 /** True when running as a real build with the Orbit native module. */
 export const hasNative = LauncherApps != null;
@@ -86,6 +86,98 @@ export function getIconSquare(app: AppEntry, size: number): Promise<string> | nu
     iconMemo.set(id, p);
   }
   return p;
+}
+
+/** 0.4: rounded Classic icon with white plates swapped for a tile. Falls back to the plain icon on older builds. */
+export function getIconRounded(app: AppEntry, size: number, style: ClassicIconStyle): Promise<string> | null {
+  if (style === 'original') return getIcon(app, size);
+  if (!LauncherApps || app.demoIcon) return null;
+  if (typeof (LauncherApps as any).getAppIconRounded !== 'function') return getIcon(app, size);
+  const tile = style === 'colour' ? 'color' : 'dark';
+  const id = `rd:${tile}:${app.key}@${size}`;
+  let p = iconMemo.get(id);
+  if (!p) {
+    p = LauncherApps.getAppIconRounded(app.pkg, app.activity, size, tile).catch((e) => {
+      iconMemo.delete(id);
+      throw e;
+    });
+    iconMemo.set(id, p);
+  }
+  return p;
+}
+
+const has = (fn: string) => !!LauncherApps && typeof (LauncherApps as any)[fn] === 'function';
+
+export type Shortcut = NativeShortcut;
+
+/** 0.4: true when Android shares app shortcuts with Orbit (only the default home app gets them). */
+export function canUseShortcuts(): boolean {
+  if (!has('canUseShortcuts')) return false;
+  try {
+    return LauncherApps!.canUseShortcuts();
+  } catch {
+    return false;
+  }
+}
+
+export async function getShortcuts(pkg: string): Promise<Shortcut[]> {
+  if (!has('getShortcuts')) return [];
+  try {
+    return await LauncherApps!.getShortcuts(pkg);
+  } catch {
+    return [];
+  }
+}
+
+export function startShortcut(pkg: string, id: string) {
+  return guard('Shortcut', () => LauncherApps!.startShortcut(pkg, id));
+}
+
+/** 0.4: notification dots. */
+export function hasNotificationAccess(): boolean {
+  if (!has('hasNotificationAccess')) return false;
+  try {
+    return LauncherApps!.hasNotificationAccess();
+  } catch {
+    return false;
+  }
+}
+
+export function getNotificationCounts(): Record<string, number> {
+  if (!has('getNotificationCounts')) return {};
+  try {
+    return LauncherApps!.getNotificationCounts() ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function onNotificationsChanged(cb: (counts: Record<string, number>) => void): () => void {
+  if (!has('getNotificationCounts')) return () => {};
+  const sub = LauncherApps!.addListener('onNotificationsChanged', (e) => cb(e?.counts ?? {}));
+  return () => sub.remove();
+}
+
+export function openNotificationAccess() {
+  return guard('Notification access', () => LauncherApps!.openNotificationAccess());
+}
+
+/** 0.4: lock the screen from a gesture. */
+export function hasLockAccess(): boolean {
+  if (!has('hasLockAccess')) return false;
+  try {
+    return LauncherApps!.hasLockAccess();
+  } catch {
+    return false;
+  }
+}
+
+export function lockScreen() {
+  return guard('Lock screen', () => LauncherApps!.lockScreen());
+}
+
+export function openAccessibilitySettings() {
+  return guard('Accessibility settings', () => LauncherApps!.openAccessibilitySettings());
 }
 
 export async function clearIcons() {

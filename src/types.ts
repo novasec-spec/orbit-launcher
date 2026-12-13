@@ -54,6 +54,7 @@ export type GestureAction =
   | { type: 'torch' }
   | { type: 'focus' }
   | { type: 'controlCentre' }
+  | { type: 'lock' }
   | { type: 'app'; key: string };
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -107,7 +108,17 @@ export type Settings = {
   autoAddMostUsed: boolean;
   /** Also count Android's own app usage (needs Usage access). */
   useSystemUsage: boolean;
+  // Added in 0.4. Older saves get these from the defaults.
+  /** Classic look icons: rounded with a dark tile, rounded with a colour tile, or as the app ships them. */
+  classicIcons: ClassicIconStyle;
+  /** Dots on icons for apps with unread notifications (needs Notification access). */
+  notificationDots: boolean;
+  /** Show the number of notifications in the dot, not only a dot. */
+  notificationCounts: boolean;
 };
+
+/** 0.4: how the Classic look draws app icons. */
+export type ClassicIconStyle = 'rounded' | 'colour' | 'original';
 
 /** Android's usage stats for one package (0.3). */
 export type SystemUsage = { foregroundMs: number; lastUsed: number };

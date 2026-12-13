@@ -2,6 +2,15 @@
 
 Your own Android home screen, built with Expo SDK 58, React Native 0.88 and TypeScript. Ionicons everywhere, no emoji in the UI. The full feature spec lives in the "Orbit Launcher spec" Claude Doc.
 
+## New in 0.4: rounded Classic icons, shortcuts, dots and lock
+
+- **Classic icons are rounded.** White squares and circles behind icons are swapped for a tile that suits the app. Settings > Look > App icons: Rounded (dark tinted tiles), Colour tiles, or As the app made it.
+- **App shortcuts.** Long press an app to see its own shortcuts (new chat, scan, etc.). Android only shares these with the default home app.
+- **Notification dots.** A red dot with a count on apps that have notifications waiting. Needs Notification access (Settings > Notification dots).
+- **Lock gesture.** Any gesture can now lock the screen (Android 9+). Needs Orbit screen lock switched on in Accessibility settings.
+
+On Android 13 and newer, sideloaded apps may need "Allow restricted settings" (App info > three dots) before Notification access or Accessibility can be switched on.
+
 ## New in 0.3: picture wallpapers and Most used
 
 - Eight scenic wallpapers drawn by Orbit (Aurora, Savanna, Peaks, Lagoon, Dunes, Pines, Nebula, Liquid). Aurora is the new default. They live in `assets/wallpapers/` and are made by `python3 tools/wallpapers/make_wallpapers.py` (numpy + Pillow).
