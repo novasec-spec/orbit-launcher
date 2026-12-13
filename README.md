@@ -2,7 +2,22 @@
 
 Your own Android home screen, built with Expo SDK 58, React Native 0.88 and TypeScript. Ionicons everywhere, no emoji in the UI. The full feature spec lives in the "Orbit Launcher spec" Claude Doc.
 
-## What is in this build (M1)
+## New in 0.2: Liquid look
+
+The default look is now **Liquid glass**, an iPhone-style home screen. Switch back any time in Settings > Look > Classic.
+
+- **Glass everywhere:** dock, widgets, folders, page dots, search pill and Control Centre are glass panels with a soft tint, a sheen on top and a bright rim.
+- **Wallpapers:** Aurora, Sunset, Ocean, Graphite, Blossom and Forest are drawn by Orbit, so the glass really blurs them. Pick "Phone" to use your own wallpaper; Android draws that behind apps, so the glass is frosted instead of blurred.
+- **Icons:** rounded-square icons with gloss and a shadow. Android adaptive icons are drawn full-bleed (new `getAppIconSquare` native function); older icons sit on a white tile.
+- **Springy touch:** icons squish and bounce back when pressed.
+- **Widgets on page one:** time and date, battery with a level bar, mode and focus. Notes show as a glass widget.
+- **Edit mode:** long press empty space and the icons wobble. The minus button takes an icon off the home screen or dock, Add opens the Orbit menu, Done or a tap on empty space finishes.
+- **Control Centre:** swipe down on the right half of home. Airplane, mobile data, Wi-Fi and Bluetooth, mode and focus, torch, timer, calculator, camera, brightness, volume, notes, notifications and Orbit settings. It can also be put on any gesture.
+- **Folders** open as a large glass card with a 3 column grid; the dots button has rename, colour, apps and delete.
+- **Settings > Look:** look, wallpaper, glass strength, widgets and Control Centre.
+- Older saves switch to a 4 x 6 grid once when they first open 0.2.
+
+## What is in M1
 
 - **Home:** swipeable pages on an adjustable grid (3 to 7 columns), clock, date, greeting, mode chip, focus countdown and battery chip, system wallpaper shows through with an optional dim.
 - **Dock:** up to 6 apps per mode, plus a search pill above it.
