@@ -77,7 +77,7 @@ export function AppSheet({ target, onClose, p, pick }: { target: { app: AppEntry
   return (
     <Sheet visible onClose={onClose} p={p}>
       <View style={styles.head}>
-        <AppGlyph app={app} size={52} />
+        <AppGlyph liquid={p.liquid} app={app} size={52} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: p.text }]}>{labelOf(app)}</Text>
           <Text style={{ color: p.textDim, fontSize: 12 }} numberOfLines={1}>
@@ -144,7 +144,7 @@ export function FolderSheet({ id, onClose, p, onAppLongPress, pick }: { id: stri
     <Sheet visible onClose={onClose} p={p} title={folder.name}>
       <View style={styles.folderGrid}>
         {apps.map((a) => (
-          <AppIcon key={a.key} app={a} label={labelOf(a)} size={52} width={78} showLabel labelColor={p.text} locked={state.locked.includes(a.key)} onPress={() => { onClose(); launch(a); }} onLongPress={() => { onClose(); onAppLongPress(a); }} />
+          <AppIcon liquid={p.liquid} key={a.key} app={a} label={labelOf(a)} size={52} width={78} showLabel labelColor={p.text} locked={state.locked.includes(a.key)} onPress={() => { onClose(); launch(a); }} onLongPress={() => { onClose(); onAppLongPress(a); }} />
         ))}
       </View>
       {editing ? (
@@ -211,7 +211,7 @@ export function MindfulCard({ p }: { p: Palette }) {
         <View style={[styles.mindful, { backgroundColor: p.sheet, borderColor: p.border }]}>
           <Ionicons name="leaf-outline" size={34} color={p.accent} />
           <Text style={[styles.mTitle, { color: p.text }]}>Take a breath</Text>
-          <AppGlyph app={a} size={56} />
+          <AppGlyph liquid={p.liquid} app={a} size={56} />
           <Text style={{ color: p.text, fontSize: 16, textAlign: 'center' }}>
             {over ? `You have opened ${labelOf(a)} ${today} times today, your limit is ${budget}.` : `You have opened ${labelOf(a)} ${today} ${today === 1 ? 'time' : 'times'} today.`}
           </Text>

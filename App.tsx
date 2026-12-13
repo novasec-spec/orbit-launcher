@@ -10,9 +10,12 @@ import { HomeHandle, HomeScreen } from './src/screens/HomeScreen';
 import { SettingsScreen } from './src/screens/Settings';
 import { AppSheet, FolderSheet, LauncherMenu, MindfulCard, ModesSheet, NotesSheet } from './src/screens/Sheets';
 import { LauncherProvider, useStore } from './src/state/store';
+import { ControlCentre } from './src/liquid/ControlCentre';
+import { GlassStage } from './src/liquid/Glass';
+import { LiquidFolder } from './src/liquid/LiquidFolder';
 import type { AppEntry, GestureName } from './src/types';
 
-type Overlay = 'drawer' | 'search' | 'settings' | 'notes' | 'menu' | 'modes' | null;
+type Overlay = 'drawer' | 'search' | 'settings' | 'notes' | 'menu' | 'modes' | 'control' | null;
 
 function Launcher() {
   const { state, ready, appMap, launch, tap, mode } = useStore();
@@ -20,6 +23,8 @@ function Launcher() {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [appSheet, setAppSheet] = useState<{ app: AppEntry; homeId?: string } | null>(null);
   const [folderId, setFolderId] = useState<string | null>(null);
+  const [folderManage, setFolderManage] = useState<string | null>(null);
+  const liquid = state.settings.look === 'liquid';
   const [picker, setPicker] = useState<PickerRequest | null>(null);
   const home = useRef<HomeHandle>(null);
 
@@ -27,18 +32,21 @@ function Launcher() {
     setOverlay(null);
     setAppSheet(null);
     setFolderId(null);
+    setFolderManage(null);
     setPicker(null);
   }, []);
 
   // Home button while Orbit is in front: close everything, back to page one.
   useEffect(() => onHomePressed(() => {
     closeAll();
+    home.current?.stopEditing();
     home.current?.resetToFirstPage();
   }), [closeAll]);
 
   // Back never leaves the launcher; it only closes what is open.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      home.current?.stopEditing();
       closeAll();
       return true;
     });
@@ -58,6 +66,7 @@ function Launcher() {
         case 'notes': return setOverlay('notes');
         case 'torch': return native.torch();
         case 'focus': return setOverlay('modes');
+        case 'controlCentre': return setOverlay('control');
         case 'app': {
           const app = appMap.get(action.key);
           if (app) launch(app);
@@ -76,18 +85,29 @@ function Launcher() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
+      <GlassStage settings={state.settings}>
       <HomeScreen
         ref={home}
         onGesture={onGesture}
         onAppLongPress={openAppSheet}
         onFolderOpen={setFolderId}
-        onFolderLongPress={setFolderId}
+        onFolderLongPress={liquid ? setFolderManage : setFolderId}
+        onControlCentre={() => setOverlay('control')}
         onMenu={() => setOverlay('menu')}
         onSearch={() => setOverlay('search')}
         onNotes={() => setOverlay('notes')}
         onModes={() => setOverlay('modes')}
         onFocus={() => setOverlay('modes')}
       />
+      {liquid ? <LiquidFolder id={folderId} onClose={() => setFolderId(null)} onManage={() => { setFolderManage(folderId); setFolderId(null); }} onAppLongPress={openAppSheet} /> : null}
+      <ControlCentre
+        visible={overlay === 'control'}
+        onClose={() => setOverlay(null)}
+        onNotes={() => setOverlay('notes')}
+        onModes={() => setOverlay('modes')}
+        onSettings={() => setOverlay('settings')}
+      />
+      </GlassStage>
       <Drawer
         visible={overlay === 'drawer' || overlay === 'search'}
         focusSearch={overlay === 'search'}
@@ -108,7 +128,7 @@ function Launcher() {
         openModes={() => setOverlay('modes')}
         pick={pick}
       />
-      <FolderSheet id={folderId} onClose={() => setFolderId(null)} p={p} onAppLongPress={openAppSheet} pick={pick} />
+      <FolderSheet id={liquid ? folderManage : folderId} onClose={() => (liquid ? setFolderManage(null) : setFolderId(null))} p={p} onAppLongPress={openAppSheet} pick={pick} />
       <AppSheet target={appSheet} onClose={() => setAppSheet(null)} p={p} pick={pick} />
       <AppPicker req={picker} onClose={() => setPicker(null)} p={p} />
       <MindfulCard p={p} />

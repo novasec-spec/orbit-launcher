@@ -1,10 +1,12 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, Share, Text, View } from 'react-native';
+import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Button, Chips, Field, Row, SectionTitle, Sheet, Stepper, SwitchRow } from '../components/ui';
 import { clearIcons, hasNative, native } from '../lib/native';
 import { ACCENTS, Palette } from '../lib/theme';
+import { WALLPAPERS } from '../liquid/wallpapers';
 import { useStore } from '../state/store';
 import type { GestureAction, GestureName, Mode } from '../types';
 import type { PickerRequest } from './AppPicker';
@@ -26,6 +28,7 @@ const ACTIONS: Array<{ value: GestureAction['type']; label: string }> = [
   { value: 'notes', label: 'Notes' },
   { value: 'torch', label: 'Torch' },
   { value: 'focus', label: 'Modes and focus' },
+  { value: 'controlCentre', label: 'Control Centre' },
   { value: 'settings', label: 'Orbit settings' },
   { value: 'app', label: 'Open an app' },
 ];
@@ -89,6 +92,32 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
         <Row p={p} icon="checkmark-circle-outline" title="Orbit is your home app" />
       )}
 
+      <SectionTitle p={p}>Look</SectionTitle>
+      <Chips p={p} value={s.look} onChange={(look) => set({ look })} options={[{ value: 'liquid', label: 'Liquid glass', icon: 'water-outline' }, { value: 'classic', label: 'Classic', icon: 'grid-outline' }]} />
+      {s.look === 'liquid' ? (
+        <>
+          <Text style={{ color: p.textDim, fontSize: 12, marginTop: 6 }}>Wallpaper. Orbit's own wallpapers let the glass blur properly. With your phone's wallpaper the glass is frosted instead.</Text>
+          <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', paddingVertical: 10 }}>
+            <Pressable onPress={() => set({ wallpaper: 'system' })} style={[liquidStyles.wp, { borderColor: s.wallpaper === 'system' ? p.accent : p.border, alignItems: 'center', justifyContent: 'center', backgroundColor: p.dark ? '#ffffff10' : '#00000008' }]} accessibilityLabel="Phone wallpaper">
+              <Ionicons name="phone-portrait-outline" size={20} color={p.text} />
+              <Text style={{ color: p.text, fontSize: 10, marginTop: 4 }}>Phone</Text>
+            </Pressable>
+            {WALLPAPERS.map((w) => (
+              <Pressable key={w.id} onPress={() => set({ wallpaper: w.id })} style={[liquidStyles.wp, { borderColor: s.wallpaper === w.id ? p.accent : p.border }]} accessibilityLabel={`${w.name} wallpaper`}>
+                {w.layers.map((l, i) => (
+                  <LinearGradient key={i} colors={l.colors} start={l.start} end={l.end} style={StyleSheet.absoluteFill} />
+                ))}
+                <Text style={liquidStyles.wpName}>{w.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Stepper p={p} icon="water-outline" title="Glass strength" value={s.glass} min={0.2} max={1} step={0.1} format={(v) => `${Math.round(v * 100)}%`} onChange={(glass) => set({ glass })} />
+          <SwitchRow p={p} icon="apps-outline" title="Widgets on page one" subtitle="Time, date, battery, mode and focus" value={s.showWidgets} onChange={(showWidgets) => set({ showWidgets })} />
+          <SwitchRow p={p} icon="options-outline" title="Control Centre" subtitle="Swipe down on the right half of the home screen" value={s.controlCentre} onChange={(controlCentre) => set({ controlCentre })} />
+          <Text style={{ color: p.textDim, fontSize: 12 }}>Long press empty space to edit the home screen. Icons wobble, and the minus button takes them off.</Text>
+        </>
+      ) : null}
+
       <SectionTitle p={p}>Appearance</SectionTitle>
       <Chips p={p} value={s.theme} onChange={(theme) => set({ theme })} options={[{ value: 'system', label: 'System', icon: 'phone-portrait-outline' }, { value: 'light', label: 'Light', icon: 'sunny-outline' }, { value: 'dark', label: 'Dark', icon: 'moon-outline' }]} />
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', paddingVertical: 8 }}>
@@ -119,7 +148,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
           {openGesture === g.name ? <Chips p={p} value={s.gestures[g.name].type} onChange={(t) => setGesture(g.name, t)} options={ACTIONS} /> : null}
         </View>
       ))}
-      <Text style={{ color: p.textDim, fontSize: 12 }}>Long press empty space always opens the Orbit menu.</Text>
+      <Text style={{ color: p.textDim, fontSize: 12 }}>{s.look === 'liquid' ? 'Long press empty space edits the home screen; the Add button there opens the Orbit menu.' : 'Long press empty space always opens the Orbit menu.'}</Text>
 
       <SectionTitle p={p}>Modes</SectionTitle>
       <SwitchRow p={p} icon="calendar-outline" title="Switch modes by schedule" subtitle="Uses each mode's hours below" value={s.autoModes} onChange={(autoModes) => set({ autoModes })} />
@@ -216,3 +245,8 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
     </Sheet>
   );
 }
+
+const liquidStyles = StyleSheet.create({
+  wp: { width: 58, height: 92, borderRadius: 14, borderWidth: 2, overflow: 'hidden', justifyContent: 'flex-end' },
+  wpName: { color: '#fff', fontSize: 10, fontWeight: '600', textAlign: 'center', paddingBottom: 5, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 },
+});

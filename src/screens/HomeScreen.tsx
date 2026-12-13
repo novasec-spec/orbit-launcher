@@ -3,14 +3,16 @@ import React, { useCallback, useImperativeHandle, useMemo, useRef, useState, for
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppIcon, FolderIcon } from '../components/AppIcon';
+import { AppIcon, FolderIcon, LiquidFolderIcon } from '../components/AppIcon';
 import { HomeHeader } from '../components/HomeHeader';
+import { Glass } from '../liquid/Glass';
+import { LiquidNotes, LiquidWidgets } from '../liquid/Widgets';
 import { suggest } from '../lib/search';
 import { wallpaperText } from '../lib/theme';
 import { useStore } from '../state/store';
 import type { AppEntry, GestureName, HomeItem } from '../types';
 
-export type HomeHandle = { resetToFirstPage: () => void };
+export type HomeHandle = { resetToFirstPage: () => void; stopEditing: () => void; isEditing: () => boolean };
 
 type Props = {
   onGesture: (g: GestureName) => void;
@@ -22,13 +24,19 @@ type Props = {
   onNotes: () => void;
   onModes: () => void;
   onFocus: () => void;
+  /** Liquid look: swipe down on the right half. */
+  onControlCentre?: () => void;
 };
 
 const DEV_PKGS = ['com.termux', 'host.exp.exponent', 'com.github.android'];
 
 export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(props, ref) {
-  const { state, appMap, visibleApps, isVisible, labelOf, launch, mode, tap } = useStore();
+  const { state, dispatch, appMap, visibleApps, isVisible, labelOf, launch, mode, tap } = useStore();
   const s = state.settings;
+  const liquid = s.look === 'liquid';
+  const [editing, setEditing] = useState(false);
+  const editingRef = useRef(false);
+  editingRef.current = editing;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const pager = useRef<ScrollViewInstance>(null);
@@ -40,9 +48,11 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
       pager.current?.scrollTo({ x: 0, animated: true });
       setPage(0);
     },
+    stopEditing: () => setEditing(false),
+    isEditing: () => editingRef.current,
   }));
 
-  const iconSize = Math.round(Math.min(64, (width / s.columns) * 0.62) * s.iconScale);
+  const iconSize = Math.round(Math.min(liquid ? 66 : 64, (width / s.columns) * (liquid ? 0.64 : 0.62)) * s.iconScale);
   const cellWidth = width / s.columns;
   const perPage = s.columns * s.rows;
 
@@ -54,18 +64,23 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
       }),
     [state.home, state.folders, appMap, isVisible]
   );
+  const openNotesAll = state.notes.filter((n) => !n.done);
+  // Liquid: widgets and notes live on page one and take some of its rows.
+  const firstCap = liquid
+    ? Math.max(s.columns, perPage - (s.showWidgets ? 3 : 0) * s.columns - (s.showNotesCard && openNotesAll.length > 0 ? 1 : 0) * s.columns)
+    : perPage;
   const pages = useMemo(() => {
-    const out: HomeItem[][] = [];
-    for (let i = 0; i < Math.max(1, homeItems.length); i += perPage) out.push(homeItems.slice(i, i + perPage));
-    return out.length ? out : [[]];
-  }, [homeItems, perPage]);
+    const out: HomeItem[][] = [homeItems.slice(0, firstCap)];
+    for (let i = firstCap; i < homeItems.length; i += perPage) out.push(homeItems.slice(i, i + perPage));
+    return out;
+  }, [homeItems, perPage, firstCap]);
 
   const dockApps = useMemo(() => mode.dock.map((k) => appMap.get(k)).filter((a): a is AppEntry => !!a && !state.hidden.includes(a.key)), [mode.dock, appMap, state.hidden]);
   const suggestions = useMemo(() => {
-    if (!s.showSuggestions) return [];
+    if (!s.showSuggestions || liquid) return [];
     const dockSet = new Set(mode.dock);
     return suggest(visibleApps.filter((a) => !dockSet.has(a.key)), state.usage, new Date(), s.columns > 4 ? 5 : 4);
-  }, [s.showSuggestions, s.columns, visibleApps, state.usage, mode.dock]);
+  }, [s.showSuggestions, s.columns, visibleApps, state.usage, mode.dock, liquid]);
   const devApps = useMemo(() => (s.showDevRow ? DEV_PKGS.map((p) => visibleApps.find((a) => a.pkg === p)).filter((a): a is AppEntry => !!a) : []), [s.showDevRow, visibleApps]);
   const openNotes = state.notes.filter((n) => !n.done).slice(0, 3);
 
@@ -73,6 +88,8 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
   // Captured only when clearly vertical (or from the edge), so horizontal
   // paging and icon taps keep working.
   const onGesture = props.onGesture;
+  const onControlCentre = props.onControlCentre;
+  const ccOn = liquid && s.controlCentre && !!onControlCentre;
   const maxTouches = useRef(1);
   const responder = useMemo(
     () =>
@@ -84,6 +101,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
           if (g.numberActiveTouches > maxTouches.current) maxTouches.current = g.numberActiveTouches;
         },
         onMoveShouldSetPanResponderCapture: (_e, g) => {
+          if (editingRef.current) return false;
           const vertical = Math.abs(g.dy) > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4;
           const edge = g.x0 < 28 && g.dx > 16 && Math.abs(g.dx) > Math.abs(g.dy);
           return vertical || edge;
@@ -92,14 +110,22 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
           if (g.x0 < 28 && g.dx > 50 && Math.abs(g.dx) > Math.abs(g.dy)) return onGesture('swipeLeftEdge');
           if (Math.abs(g.dy) < 50) return;
           if (g.dy < 0) onGesture(maxTouches.current >= 2 ? 'twoFingerUp' : 'swipeUp');
+          else if (ccOn && g.x0 > width * 0.55) onControlCentre!();
           else onGesture('swipeDown');
         },
         onPanResponderTerminationRequest: () => true,
       }),
-    [onGesture]
+    [onGesture, ccOn, onControlCentre, width]
   );
 
+  const onEmptyLongPress = useCallback(() => {
+    tap('medium');
+    if (liquid) setEditing(true);
+    else props.onMenu();
+  }, [liquid, tap, props.onMenu]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const onEmptyPress = useCallback(() => {
+    if (editingRef.current) return setEditing(false);
     const now = Date.now();
     if (now - lastTap.current < 300) {
       lastTap.current = 0;
@@ -111,6 +137,20 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
     if (item.type === 'folder') {
       const folder = state.folders[item.ref];
       const apps = folder.apps.map((k) => appMap.get(k)).filter((a): a is AppEntry => !!a && isVisible(a.key));
+      if (liquid)
+        return (
+          <LiquidFolderIcon
+            key={item.id}
+            folder={folder}
+            apps={apps}
+            size={iconSize}
+            width={cellWidth}
+            showLabel={s.showLabels}
+            jiggle={editing}
+            onPress={() => { tap(); props.onFolderOpen(folder.id); }}
+            onLongPress={() => { tap('medium'); props.onFolderLongPress(folder.id); }}
+          />
+        );
       return (
         <FolderIcon
           key={item.id}
@@ -134,6 +174,9 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         width={cellWidth}
         showLabel={s.showLabels}
         onWallpaper
+        liquid={liquid}
+        jiggle={editing}
+        onRemove={() => { tap('select'); dispatch({ type: 'REMOVE_HOME', id: item.id }); }}
         locked={state.locked.includes(app.key)}
         mindful={state.mindful.includes(app.key)}
         onPress={() => launch(app)}
@@ -146,7 +189,24 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]} {...responder.panHandlers}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${s.wallpaperDim})` }]} pointerEvents="none" />
 
-      <Pressable onPress={onEmptyPress} onLongPress={() => { tap('medium'); props.onMenu(); }} delayLongPress={400}>
+      {liquid && editing ? (
+        <View style={styles.editBar}>
+          <Pressable onPress={() => { tap(); props.onMenu(); }} accessibilityLabel="Add or change">
+            <Glass radius={18} style={styles.editPill}>
+              <Ionicons name="add" size={18} color="#fff" />
+              <Text style={styles.editText}>Add</Text>
+            </Glass>
+          </Pressable>
+          <Pressable onPress={() => { tap(); setEditing(false); }} accessibilityLabel="Done editing">
+            <Glass radius={18} style={styles.editPill}>
+              <Text style={[styles.editText, { fontWeight: '700' }]}>Done</Text>
+            </Glass>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {liquid ? null : (
+      <Pressable onPress={onEmptyPress} onLongPress={onEmptyLongPress} delayLongPress={400}>
         <HomeHeader onModePress={props.onModes} onFocusPress={props.onFocus} />
 
         {s.showNotesCard && openNotes.length > 0 ? (
@@ -182,6 +242,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
           </View>
         ) : null}
       </Pressable>
+      )}
 
       <ScrollView
         ref={pager}
@@ -192,8 +253,14 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         style={{ flex: 1 }}
       >
         {pages.map((items, i) => (
-          <Pressable key={i} style={{ width, flex: 1 }} onPress={onEmptyPress} onLongPress={() => { tap('medium'); props.onMenu(); }} delayLongPress={400}>
-            <View style={styles.grid}>{items.map(renderItem)}</View>
+          <Pressable key={i} style={{ width, flex: 1 }} onPress={onEmptyPress} onLongPress={onEmptyLongPress} delayLongPress={400}>
+            {liquid && i === 0 ? (
+              <>
+                {s.showWidgets ? <LiquidWidgets onModePress={props.onModes} onFocusPress={props.onFocus} /> : <View style={{ height: 12 }} />}
+                {s.showNotesCard && openNotes.length > 0 ? <LiquidNotes notes={openNotes} onPress={props.onNotes} /> : null}
+              </>
+            ) : null}
+            <View style={[styles.grid, liquid && { paddingTop: 16 }]}>{items.map(renderItem)}</View>
             {items.length === 0 ? (
               <Text style={[styles.empty, wallpaperText]}>Long press here to add apps, or swipe up for all apps.</Text>
             ) : null}
@@ -201,7 +268,15 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         ))}
       </ScrollView>
 
-      {pages.length > 1 ? (
+      {pages.length > 1 && liquid ? (
+        <View style={{ alignItems: 'center', paddingVertical: 6 }}>
+          <Glass radius={12} style={styles.liquidDots}>
+            {pages.map((_, i) => (
+              <View key={i} style={[styles.liquidDot, { opacity: i === page ? 1 : 0.45 }]} />
+            ))}
+          </Glass>
+        </View>
+      ) : pages.length > 1 ? (
         <View style={styles.dots}>
           {pages.map((_, i) => (
             <View key={i} style={[styles.dot, { opacity: i === page ? 1 : 0.4, width: i === page ? 16 : 6 }]} />
@@ -209,7 +284,26 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         </View>
       ) : null}
 
-      {s.showDockSearch ? (
+      {liquid && devApps.length > 0 ? (
+        <View style={[styles.devRow, { justifyContent: 'center', marginBottom: 8 }]}>
+          {devApps.map((a) => (
+            <Pressable key={a.key} onPress={() => launch(a)}>
+              <Glass radius={14} style={{ paddingHorizontal: 12, paddingVertical: 5 }}>
+                <Text style={styles.editText}>{labelOf(a)}</Text>
+              </Glass>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {s.showDockSearch && liquid ? (
+        <Pressable onPress={props.onSearch} style={{ alignSelf: 'center', marginBottom: 10 }} accessibilityLabel="Search">
+          <Glass radius={18} style={styles.liquidSearch}>
+            <Ionicons name="search" size={15} color="#fff" />
+            <Text style={styles.editText}>Search</Text>
+          </Glass>
+        </Pressable>
+      ) : s.showDockSearch ? (
         <Pressable onPress={props.onSearch} style={styles.searchPill} accessibilityLabel="Search">
           <Ionicons name="search" size={18} color="#fff" />
           <Text style={[styles.searchText, wallpaperText]}>Search apps, or type a command</Text>
@@ -217,12 +311,21 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         </Pressable>
       ) : null}
 
-      <View style={[styles.dock, { borderColor: mode.accent + '55' }]}>
+      {liquid ? (
+        <Glass radius={34} style={[styles.liquidDock, { minHeight: iconSize + 24 }]}>
+          {dockApps.map((a) => (
+            <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 40) / Math.max(4, dockApps.length)} showLabel={false} onWallpaper liquid jiggle={editing} onRemove={() => { tap('select'); dispatch({ type: 'DOCK_REMOVE', key: a.key }); }} locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => launch(a)} onLongPress={() => { tap('medium'); props.onAppLongPress(a); }} />
+          ))}
+          {dockApps.length === 0 ? <Text style={[styles.empty, wallpaperText, { marginTop: 0 }]}>Long press an app and choose Add to dock</Text> : null}
+        </Glass>
+      ) : (
+        <View style={[styles.dock, { borderColor: mode.accent + '55' }]}>
         {dockApps.map((a) => (
           <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 24) / Math.max(4, dockApps.length)} showLabel={false} onWallpaper locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => launch(a)} onLongPress={() => { tap('medium'); props.onAppLongPress(a); }} />
         ))}
         {dockApps.length === 0 ? <Text style={[styles.empty, wallpaperText, { marginTop: 0 }]}>Long press an app and choose Add to dock</Text> : null}
       </View>
+      )}
     </View>
   );
 });
@@ -242,5 +345,12 @@ const styles = StyleSheet.create({
   dot: { height: 6, borderRadius: 3, backgroundColor: '#fff' },
   searchPill: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 18, marginBottom: 10, paddingHorizontal: 16, paddingVertical: 11, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.35)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.3)' },
   searchText: { flex: 1, fontSize: 15, opacity: 0.9 },
+  editBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 8 },
+  editPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, paddingVertical: 8 },
+  editText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  liquidDots: { flexDirection: 'row', gap: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  liquidDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#fff' },
+  liquidSearch: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18, paddingVertical: 8 },
+  liquidDock: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginHorizontal: 10, marginBottom: 10, paddingVertical: 10, paddingHorizontal: 6 },
   dock: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginHorizontal: 12, marginBottom: 8, paddingVertical: 4, borderRadius: 28, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, minHeight: 72 },
 });

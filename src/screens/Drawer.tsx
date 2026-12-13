@@ -228,7 +228,7 @@ export function Drawer({
             }
             renderItem={({ item }) => (
               <Pressable onPress={() => run(item)} onLongPress={() => onAppLongPress(item)} style={({ pressed }) => [styles.resultRow, { opacity: pressed ? 0.6 : 1 }]}>
-                <AppGlyph app={item} size={40} />
+                <AppGlyph liquid={p.liquid} app={item} size={40} />
                 <Text style={[styles.resultTitle, textStyle, { flex: 1 }]}>{labelOf(item)}</Text>
                 {state.locked.includes(item.key) ? <Ionicons name="lock-closed" size={16} color={p.textDim} /> : null}
               </Pressable>
@@ -264,7 +264,7 @@ export function Drawer({
             {!vault && suggestions.length > 0 ? (
               <View style={[styles.suggest, { borderColor: p.border }]}>
                 {suggestions.map((a) => (
-                  <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 28) / 5} showLabel={s.showLabels} labelColor={p.text} onPress={() => run(a)} onLongPress={() => onAppLongPress(a)} />
+                  <AppIcon liquid={p.liquid} key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 28) / 5} showLabel={s.showLabels} labelColor={p.text} onPress={() => run(a)} onLongPress={() => onAppLongPress(a)} />
                 ))}
               </View>
             ) : null}
@@ -315,12 +315,12 @@ export function Drawer({
                   s.drawerLayout === 'grid' ? (
                     <View style={{ flexDirection: 'row', height: rowH }}>
                       {row.map((a) => (
-                        <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={cellW} showLabel={s.showLabels} labelColor={p.text} locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => run(a)} onLongPress={() => { tap('medium'); onAppLongPress(a); }} />
+                        <AppIcon liquid={p.liquid} key={a.key} app={a} label={labelOf(a)} size={iconSize} width={cellW} showLabel={s.showLabels} labelColor={p.text} locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => run(a)} onLongPress={() => { tap('medium'); onAppLongPress(a); }} />
                       ))}
                     </View>
                   ) : (
                     <Pressable onPress={() => run(row[0])} onLongPress={() => { tap('medium'); onAppLongPress(row[0]); }} style={({ pressed }) => [styles.listRow, { height: rowH, opacity: pressed ? 0.6 : 1 }]}>
-                      <AppGlyph app={row[0]} size={40} />
+                      <AppGlyph liquid={p.liquid} app={row[0]} size={40} />
                       <Text style={[styles.resultTitle, textStyle, { flex: 1 }]} numberOfLines={1}>
                         {labelOf(row[0])}
                       </Text>

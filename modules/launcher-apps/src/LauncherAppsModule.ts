@@ -5,6 +5,8 @@ import type { DeviceInfo, LauncherAppsModuleEvents, NativeApp } from './Launcher
 declare class LauncherAppsModule extends NativeModule<LauncherAppsModuleEvents> {
   getInstalledApps(): Promise<NativeApp[]>;
   getAppIcon(pkg: string, activity: string | null, size: number): Promise<string>;
+  /** Full-bleed square icon (no system mask), for the Liquid style. */
+  getAppIconSquare(pkg: string, activity: string | null, size: number): Promise<string>;
   clearIconCache(): Promise<boolean>;
   launchApp(pkg: string, activity: string | null): Promise<boolean>;
   openAppInfo(pkg: string): Promise<boolean>;

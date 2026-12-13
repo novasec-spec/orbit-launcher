@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,9 +33,13 @@ export function Sheet({
           style={[
             styles.sheet,
             { backgroundColor: p.sheet, paddingBottom: insets.bottom + 12, borderColor: p.border },
+            p.liquid && { borderTopLeftRadius: 34, borderTopRightRadius: 34, borderWidth: 1, overflow: 'hidden' },
             full && { height: '100%', borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: insets.top + 8 },
           ]}
         >
+          {p.liquid ? (
+            <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']} locations={[0, 0.25]} style={StyleSheet.absoluteFill} />
+          ) : null}
           {!full && <View style={[styles.grip, { backgroundColor: p.border }]} />}
           {title ? (
             <View style={styles.header}>

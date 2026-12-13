@@ -4,8 +4,8 @@ import { ACCENTS } from '../lib/theme';
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   accent: ACCENTS[0],
-  columns: 5,
-  rows: 5,
+  columns: 4,
+  rows: 6,
   iconScale: 1,
   showLabels: true,
   drawerLayout: 'grid',
@@ -29,6 +29,11 @@ export const DEFAULT_SETTINGS: Settings = {
     swipeLeftEdge: { type: 'notes' },
     twoFingerUp: { type: 'settings' },
   },
+  look: 'liquid',
+  wallpaper: 'aurora',
+  glass: 0.7,
+  controlCentre: true,
+  showWidgets: true,
 };
 
 export const DEFAULT_MODES: Mode[] = [
@@ -65,7 +70,13 @@ export function migrate(saved: Partial<LauncherState> | null): LauncherState {
   return {
     ...base,
     ...saved,
-    settings: { ...base.settings, ...(saved.settings ?? {}), gestures: { ...base.settings.gestures, ...(saved.settings?.gestures ?? {}) } },
+    settings: {
+      ...base.settings,
+      ...(saved.settings ?? {}),
+      // First run of 0.2 on an older save: switch to the Liquid look's 4 x 6 grid once.
+      ...(saved.settings && saved.settings.look === undefined ? { columns: 4, rows: 6 } : {}),
+      gestures: { ...base.settings.gestures, ...(saved.settings?.gestures ?? {}) },
+    },
     modes: (saved.modes ?? base.modes).map((m) => ({ ...base.modes[0], ...m, blockCategories: m.blockCategories ?? [] })),
   };
 }

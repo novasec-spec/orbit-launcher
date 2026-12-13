@@ -52,7 +52,7 @@ export function AppPicker({ req, onClose, p }: { req: PickerRequest | null; onCl
           const on = sel.includes(item.key);
           return (
             <Pressable onPress={() => pick(item.key)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8 }}>
-              <AppGlyph app={item} size={38} />
+              <AppGlyph liquid={p.liquid} app={item} size={38} />
               <Text style={{ color: p.text, fontSize: 16, flex: 1 }} numberOfLines={1}>
                 {labelOf(item)}
               </Text>

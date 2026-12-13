@@ -53,9 +53,16 @@ export type GestureAction =
   | { type: 'notes' }
   | { type: 'torch' }
   | { type: 'focus' }
+  | { type: 'controlCentre' }
   | { type: 'app'; key: string };
 
 export type ThemeMode = 'system' | 'light' | 'dark';
+
+/** Look of the launcher. 'liquid' is the glassy, rounded style; 'classic' is the original M1 look. */
+export type LookStyle = 'liquid' | 'classic';
+
+/** 'system' shows the phone's own wallpaper. The others are drawn by Orbit, which lets glass blur them. */
+export type WallpaperId = 'system' | 'aurora' | 'sunset' | 'ocean' | 'graphite' | 'blossom' | 'forest';
 
 export type Settings = {
   theme: ThemeMode;
@@ -79,6 +86,15 @@ export type Settings = {
   mindfulSeconds: number;
   vaultPhrase: string;
   gestures: Record<GestureName, GestureAction>;
+  // Added in 0.2 (Liquid look). Older saves get these from the defaults.
+  look: LookStyle;
+  wallpaper: WallpaperId;
+  /** 0..1, how strong the glass blur and tint are. */
+  glass: number;
+  /** Swipe down on the right half of home opens Control Centre (Liquid look). */
+  controlCentre: boolean;
+  /** Clock and battery widgets on the first home page (Liquid look). */
+  showWidgets: boolean;
 };
 
 export type Usage = {

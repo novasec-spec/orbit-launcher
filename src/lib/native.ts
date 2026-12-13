@@ -72,6 +72,22 @@ export function getIcon(app: AppEntry, size: number): Promise<string> | null {
   return p;
 }
 
+/** Square, unmasked icon for the Liquid style. Falls back to the normal icon on older builds. */
+export function getIconSquare(app: AppEntry, size: number): Promise<string> | null {
+  if (!LauncherApps || app.demoIcon) return null;
+  if (typeof (LauncherApps as any).getAppIconSquare !== 'function') return getIcon(app, size);
+  const id = `sq:${app.key}@${size}`;
+  let p = iconMemo.get(id);
+  if (!p) {
+    p = LauncherApps.getAppIconSquare(app.pkg, app.activity, size).catch((e) => {
+      iconMemo.delete(id);
+      throw e;
+    });
+    iconMemo.set(id, p);
+  }
+  return p;
+}
+
 export async function clearIcons() {
   iconMemo.clear();
   if (LauncherApps) await LauncherApps.clearIconCache();
@@ -113,6 +129,12 @@ export const native = {
   clock: () => guard('Clock', () => LauncherApps!.openClock()),
   calendar: () => guard('Calendar', () => LauncherApps!.openCalendar()),
   torch: () => guard('Torch', () => LauncherApps!.toggleTorch()),
+  /** Android 10+ settings panel (Wi-Fi, internet, volume), else the full settings page. */
+  panel: (panelAction: string, fallback: string) =>
+    guard('Settings panel', () => {
+      const sdk = LauncherApps!.getDeviceInfo().sdkInt;
+      return LauncherApps!.openSystemSettings(sdk >= 29 ? panelAction : fallback);
+    }),
   deviceInfo: (): DeviceInfo | null => (LauncherApps ? LauncherApps.getDeviceInfo() : null),
 };
 

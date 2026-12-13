@@ -14,10 +14,12 @@ export type Palette = {
   accent: string;
   danger: string;
   scrim: string;
+  /** True when the Liquid look is on: sheets and panels use glass. */
+  liquid: boolean;
 };
 
-export function makePalette(dark: boolean, accent: string): Palette {
-  return dark
+export function makePalette(dark: boolean, accent: string, liquid = false): Palette {
+  const base: Omit<Palette, 'liquid'> = dark
     ? {
         dark,
         text: '#F5F7FF',
@@ -42,12 +44,17 @@ export function makePalette(dark: boolean, accent: string): Palette {
         danger: '#DC2626',
         scrim: 'rgba(0,0,0,0.35)',
       };
+  if (!liquid) return { ...base, liquid };
+  // Liquid: see-through sheets with a frosted tint, softer scrim.
+  return dark
+    ? { ...base, liquid, sheet: 'rgba(28,30,40,0.9)', surfaceStrong: 'rgba(16,18,26,0.9)', border: 'rgba(255,255,255,0.18)', scrim: 'rgba(0,0,0,0.25)' }
+    : { ...base, liquid, sheet: 'rgba(250,250,255,0.92)', surfaceStrong: 'rgba(246,247,252,0.92)', border: 'rgba(255,255,255,0.6)', scrim: 'rgba(0,0,0,0.18)' };
 }
 
 export function usePalette(settings: Settings, accentOverride?: string): Palette {
   const scheme = useColorScheme();
   const dark = settings.theme === 'system' ? scheme !== 'light' : settings.theme === 'dark';
-  return makePalette(dark, accentOverride ?? settings.accent);
+  return makePalette(dark, accentOverride ?? settings.accent, settings.look === 'liquid');
 }
 
 /** Text on the home screen sits on the wallpaper, so it is always light with a shadow. */

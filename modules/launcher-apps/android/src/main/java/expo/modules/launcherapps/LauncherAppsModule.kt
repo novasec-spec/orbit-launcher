@@ -10,6 +10,8 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.hardware.camera2.CameraCharacteristics
@@ -94,6 +96,37 @@ class LauncherAppsModule : Module() {
           if (activity != null) pm.getActivityIcon(ComponentName(pkg, activity)) else pm.getApplicationIcon(pkg)
         }.getOrElse { pm.defaultActivityIcon }
         val bmp = drawableToBitmap(drawable, px)
+        FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      }
+      Uri.fromFile(file).toString()
+    }
+
+    // Full-bleed square icon for the Liquid style. Adaptive icons are drawn
+    // without the system mask (the JS side clips them to a rounded square),
+    // legacy icons sit on a white tile like a home screen that uses one shape.
+    AsyncFunction("getAppIconSquare") { pkg: String, activity: String?, size: Int ->
+      val px = size.coerceIn(48, 256)
+      val dir = File(context.cacheDir, "orbit-icons").apply { mkdirs() }
+      val safe = "sq_${pkg}_${activity ?: "main"}_$px".replace(Regex("[^A-Za-z0-9_.]"), "_")
+      val file = File(dir, "$safe.png")
+      if (!file.exists()) {
+        val pm = context.packageManager
+        val drawable: Drawable = runCatching {
+          if (activity != null) pm.getActivityIcon(ComponentName(pkg, activity)) else pm.getApplicationIcon(pkg)
+        }.getOrElse { pm.defaultActivityIcon }
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
+          // Layers are 108dp with the visible 72dp in the middle, so draw them 1.5x and crop.
+          val inset = px / 4
+          drawable.background?.let { it.setBounds(-inset, -inset, px + inset, px + inset); it.draw(canvas) }
+          drawable.foreground?.let { it.setBounds(-inset, -inset, px + inset, px + inset); it.draw(canvas) }
+        } else {
+          canvas.drawColor(Color.WHITE)
+          val pad = (px * 0.16f).toInt()
+          drawable.setBounds(pad, pad, px - pad, px - pad)
+          drawable.draw(canvas)
+        }
         FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
       }
       Uri.fromFile(file).toString()
