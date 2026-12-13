@@ -90,6 +90,14 @@ npm install
 npx expo start               # preview mode in Expo Go, or --dev-client with a dev build
 ```
 
+## Option D: GitHub Actions (no setup on your side)
+
+Every push to `main` builds a release APK on GitHub (workflow: `.github/workflows/android-apk.yml`).
+Open the repo's **Actions** tab, pick the latest **Build Android APK** run, and download **orbit-apk** under Artifacts.
+It unzips to `orbit-<version>-<commit>.apk`. You can also start a build by hand with **Run workflow**.
+Pushing a tag like `v0.1.0` also attaches the APK to a GitHub Release.
+The APK is signed with the debug key, so it installs directly but isn't ready for the Play Store.
+
 ## Preview mode
 
 In Expo Go (or anywhere the native module is missing) Orbit shows a demo app list drawn with Ionicons, so you can try the UI. Launching apps, notifications and the torch need the real APK.
