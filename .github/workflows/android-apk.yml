@@ -46,7 +46,33 @@ jobs:
 
       - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        env:
+          # Optional repo secrets. With them every build has the same signature,
+          # so a new APK installs over the old one. Without them a debug key is used.
+          ORBIT_KEYSTORE_B64: ${{ secrets.ORBIT_KEYSTORE_B64 }}
+          ORBIT_KEYSTORE_PASSWORD: ${{ secrets.ORBIT_KEYSTORE_PASSWORD }}
+        run: |
+          SIGN=()
+          if [ -n "$ORBIT_KEYSTORE_B64" ] && [ -n "$ORBIT_KEYSTORE_PASSWORD" ]; then
+            echo "$ORBIT_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/orbit.keystore"
+            SIGN=(
+              "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/orbit.keystore"
+              "-Pandroid.injected.signing.store.password=$ORBIT_KEYSTORE_PASSWORD"
+              "-Pandroid.injected.signing.key.alias=orbit"
+              "-Pandroid.injected.signing.key.password=$ORBIT_KEYSTORE_PASSWORD"
+            )
+            echo "ORBIT_SIGNED=orbit" >> "$GITHUB_ENV"
+            echo "Signing with the Orbit key"
+          else
+            echo "ORBIT_SIGNED=debug" >> "$GITHUB_ENV"
+            echo "No Orbit key in repo secrets, signing with a debug key"
+          fi
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a "${SIGN[@]}"
+
+      - name: Show the APK signature
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | grep -E "Signer #1 certificate (DN|SHA-256)" || true
 
       - name: Name the APK
         id: apk
@@ -74,7 +100,7 @@ jobs:
           gh release create latest "${{ steps.apk.outputs.file }}" \
             --prerelease --target "$GITHUB_SHA" \
             --title "Orbit latest build" \
-            --notes "Built from ${GITHUB_SHA::7} on $(date -u '+%Y-%m-%d %H:%M UTC'). Signed with the debug key."
+            --notes "Built from ${GITHUB_SHA::7} on $(date -u '+%Y-%m-%d %H:%M UTC'). Signed with the ${ORBIT_SIGNED} key."
 
       - name: Attach APK to release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')

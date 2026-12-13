@@ -111,7 +111,11 @@ Every push to `main` builds a release APK on GitHub (workflow: `.github/workflow
 The newest APK is always on the repo's **Releases** page under **Orbit latest build** (`orbit-<version>-<commit>.apk`).
 Each run also tries to keep it as an **orbit-apk** artifact on the Actions tab, which fails when the account's artifact storage is full. You can also start a build by hand with **Run workflow**.
 Pushing a tag like `v0.1.0` also attaches the APK to a GitHub Release.
-The APK is signed with the debug key, so it installs directly but isn't ready for the Play Store.
+Signing: add two repo secrets (Settings > Secrets and variables > Actions) and every build is signed with the same Orbit key, so new APKs install over the old one:
+- `ORBIT_KEYSTORE_B64`: the keystore file, base64 encoded on one line
+- `ORBIT_KEYSTORE_PASSWORD`: its password (the key alias is `orbit` and uses the same password)
+
+Without them each build uses a throwaway debug key, and you have to uninstall Orbit before installing a newer APK.
 
 ## Preview mode
 
