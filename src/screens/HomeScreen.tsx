@@ -30,6 +30,83 @@ type Props = {
 
 const DEV_PKGS = ['com.termux', 'host.exp.exponent', 'com.github.android'];
 
+/**
+ * 0.5: drag and drop while editing the home screen. The cell follows your finger,
+ * and when you let go it works out which slot it landed on. Letting go at the left
+ * or right edge moves it to the page before or after.
+ */
+function DragCell({
+  enabled,
+  index,
+  count,
+  columns,
+  cellWidth,
+  pageWidth,
+  onDrop,
+  onLift,
+  children,
+}: {
+  enabled: boolean;
+  index: number;
+  count: number;
+  columns: number;
+  cellWidth: number;
+  pageWidth: number;
+  onDrop: (to: number, edge: -1 | 0 | 1) => void;
+  onLift: () => void;
+  children: React.ReactNode;
+}) {
+  const pos = useRef(new Animated.ValueXY()).current;
+  const [lifted, setLifted] = useState(false);
+  const height = useRef(0);
+  const cfg = useRef({ enabled, index, count, columns, cellWidth, pageWidth, onDrop, onLift });
+  cfg.current = { enabled, index, count, columns, cellWidth, pageWidth, onDrop, onLift };
+
+  const responder = useMemo(() => {
+    const wants = (g: { dx: number; dy: number }) => cfg.current.enabled && Math.hypot(g.dx, g.dy) > 6;
+    const settle = () => {
+      pos.setValue({ x: 0, y: 0 });
+      setLifted(false);
+    };
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_e, g) => wants(g),
+      onMoveShouldSetPanResponder: (_e, g) => wants(g),
+      onPanResponderGrant: () => {
+        setLifted(true);
+        cfg.current.onLift();
+      },
+      onPanResponderMove: Animated.event([null, { dx: pos.x, dy: pos.y }], { useNativeDriver: false }),
+      onPanResponderRelease: (_e, g) => {
+        const c = cfg.current;
+        const edge: -1 | 0 | 1 = g.moveX > c.pageWidth - 28 ? 1 : g.moveX < 28 ? -1 : 0;
+        const col = c.index % c.columns;
+        const row = Math.floor(c.index / c.columns);
+        const rowH = height.current || c.cellWidth;
+        const nc = Math.max(0, Math.min(c.columns - 1, col + Math.round(g.dx / c.cellWidth)));
+        const nr = Math.max(0, row + Math.round(g.dy / rowH));
+        const to = Math.min(c.count - 1, nr * c.columns + nc);
+        settle();
+        c.onDrop(to, edge);
+      },
+      onPanResponderTerminate: settle,
+      onPanResponderTerminationRequest: () => false,
+    });
+  }, [pos]);
+
+  return (
+    <Animated.View
+      {...responder.panHandlers}
+      onLayout={(e) => (height.current = e.nativeEvent.layout.height)}
+      style={[
+        lifted && { zIndex: 10, elevation: 10 },
+        { transform: [{ translateX: pos.x }, { translateY: pos.y }, { scale: lifted ? 1.12 : 1 }] },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(props, ref) {
   const { state, dispatch, appMap, visibleApps, isVisible, labelOf, launch, mode, tap, mostUsed } = useStore();
   const s = state.settings;
@@ -141,6 +218,47 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
       onGesture('doubleTap');
     } else lastTap.current = now;
   }, [onGesture]);
+
+  // 0.5: where each page starts in the list of home items.
+  const pageStart = (i: number) => (i === 0 ? 0 : firstCap + (i - 1) * perPage);
+  const dropItem = (item: HomeItem, pageIndex: number, to: number, edge: -1 | 0 | 1) => {
+    let target = pageStart(pageIndex) + to;
+    let goTo = pageIndex;
+    if (edge === 1) {
+      target = pageIndex < pages.length - 1 ? pageStart(pageIndex + 1) : homeItems.length - 1;
+      goTo = Math.min(pages.length - 1, pageIndex + 1);
+    } else if (edge === -1 && pageIndex > 0) {
+      target = pageStart(pageIndex) - 1;
+      goTo = pageIndex - 1;
+    }
+    const other = homeItems[target];
+    if (!other || other.id === item.id) return;
+    tap('select');
+    dispatch({ type: 'MOVE_HOME_TO', id: item.id, targetId: other.id });
+    if (goTo !== pageIndex) {
+      pager.current?.scrollTo({ x: goTo * width, animated: true });
+      setPage(goTo);
+    }
+  };
+
+  const renderCell = (item: HomeItem, index: number, items: HomeItem[], pageIndex: number) =>
+    liquid && editing ? (
+      <DragCell
+        key={item.id}
+        enabled={editing}
+        index={index}
+        count={items.length}
+        columns={s.columns}
+        cellWidth={cellWidth}
+        pageWidth={width}
+        onLift={() => tap('medium')}
+        onDrop={(to, edge) => dropItem(item, pageIndex, to, edge)}
+      >
+        {renderItem(item)}
+      </DragCell>
+    ) : (
+      renderItem(item)
+    );
 
   const renderItem = (item: HomeItem) => {
     if (item.type === 'folder') {
@@ -261,6 +379,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: wallpaperScroll } } }], { useNativeDriver: true })}
         scrollEventThrottle={16}
+        scrollEnabled={!editing}
         style={{ flex: 1 }}
       >
         {pages.map((items, i) => (
@@ -272,7 +391,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
                 {s.showNotesCard && openNotes.length > 0 ? <LiquidNotes notes={openNotes} onPress={props.onNotes} /> : null}
               </>
             ) : null}
-            <View style={[styles.grid, liquid && { paddingTop: 16 }]}>{items.map(renderItem)}</View>
+            <View style={[styles.grid, liquid && { paddingTop: 16 }]}>{items.map((it, idx) => renderCell(it, idx, items, i))}</View>
             {items.length === 0 ? (
               <Text style={[styles.empty, wallpaperText]}>Long press here to add apps, or swipe up for all apps.</Text>
             ) : null}

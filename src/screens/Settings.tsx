@@ -8,7 +8,7 @@ import { clearIcons, hasLockAccess, hasNative, hasNotificationAccess, native, op
 import { ACCENTS, Palette } from '../lib/theme';
 import { SCENES, WALLPAPERS } from '../liquid/wallpapers';
 import { useStore } from '../state/store';
-import type { ClassicIconStyle, GestureAction, GestureName, Mode } from '../types';
+import type { ClassicIconStyle, DrawerBackground, GestureAction, GestureName, Mode } from '../types';
 import type { PickerRequest } from './AppPicker';
 
 const GESTURES: Array<{ name: GestureName; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = [
@@ -131,23 +131,31 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
           <Stepper p={p} icon="water-outline" title="Glass strength" value={s.glass} min={0.2} max={1} step={0.1} format={(v) => `${Math.round(v * 100)}%`} onChange={(glass) => set({ glass })} />
           <SwitchRow p={p} icon="apps-outline" title="Widgets on page one" subtitle="Time, date, battery, mode and focus" value={s.showWidgets} onChange={(showWidgets) => set({ showWidgets })} />
           <SwitchRow p={p} icon="options-outline" title="Control Centre" subtitle="Swipe down on the right half of the home screen" value={s.controlCentre} onChange={(controlCentre) => set({ controlCentre })} />
-          <Text style={{ color: p.textDim, fontSize: 12 }}>Long press empty space to edit the home screen. Icons wobble, and the minus button takes them off.</Text>
+          <Text style={{ color: p.textDim, fontSize: 12 }}>Long press empty space to edit the home screen. Icons wobble, you can drag one to a new spot (let go at the edge to move it to the next page), and the minus button takes it off.</Text>
         </>
-      ) : (
-        <>
-          <Text style={{ color: p.textDim, fontSize: 12, marginTop: 6 }}>App icons. Rounded swaps the white squares and circles behind icons for a tile that suits the app.</Text>
-          <Chips<ClassicIconStyle>
-            p={p}
-            value={s.classicIcons ?? 'rounded'}
-            onChange={(classicIcons) => set({ classicIcons })}
-            options={[
-              { value: 'rounded', label: 'Rounded', icon: 'square-outline' },
-              { value: 'colour', label: 'Colour tiles', icon: 'color-palette-outline' },
-              { value: 'original', label: 'As the app made it', icon: 'ellipse-outline' },
-            ]}
-          />
-        </>
-      )}
+      ) : null}
+      <Text style={{ color: p.textDim, fontSize: 12, marginTop: 8 }}>App icons. White squares and circles behind icons are swapped for a tile that suits the app.</Text>
+      <Chips<ClassicIconStyle>
+        p={p}
+        value={s.classicIcons ?? 'rounded'}
+        onChange={(classicIcons) => set({ classicIcons })}
+        options={[
+          { value: 'rounded', label: 'Tinted tiles', icon: 'square-outline' },
+          { value: 'colour', label: 'Colour tiles', icon: 'color-palette-outline' },
+          { value: 'original', label: 'As the app made it', icon: 'ellipse-outline' },
+        ]}
+      />
+      <Text style={{ color: p.textDim, fontSize: 12, marginTop: 8 }}>App drawer background</Text>
+      <Chips<DrawerBackground>
+        p={p}
+        value={s.drawerBackground ?? 'blur'}
+        onChange={(drawerBackground) => set({ drawerBackground })}
+        options={[
+          { value: 'blur', label: 'Blurred wallpaper', icon: 'water-outline' },
+          { value: 'solid', label: 'Solid', icon: 'square' },
+          { value: 'glass', label: 'See-through', icon: 'eye-outline' },
+        ]}
+      />
 
       <SectionTitle p={p}>Most used apps</SectionTitle>
       {s.look === 'liquid' ? (
@@ -300,7 +308,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       />
 
       <SectionTitle p={p}>About</SectionTitle>
-      <Row p={p} icon="planet-outline" title="Orbit launcher 0.4.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
+      <Row p={p} icon="planet-outline" title="Orbit launcher 0.5.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
     </Sheet>
   );
 }

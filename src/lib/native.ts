@@ -58,18 +58,21 @@ export async function loadApps(): Promise<AppEntry[]> {
 }
 
 const iconMemo = new Map<string, Promise<string>>();
+/** 0.5: icons already rendered, so a re-mounted icon shows at once (no blank flash while scrolling). */
+const iconReady = new Map<string, string>();
+function remember(id: string, p: Promise<string>): Promise<string> {
+  const q = p.then((u) => {
+    iconReady.set(id, u);
+    return u;
+  });
+  q.catch(() => iconMemo.delete(id));
+  iconMemo.set(id, q);
+  return q;
+}
 export function getIcon(app: AppEntry, size: number): Promise<string> | null {
   if (!LauncherApps || app.demoIcon) return null;
   const id = `${app.key}@${size}`;
-  let p = iconMemo.get(id);
-  if (!p) {
-    p = LauncherApps.getAppIcon(app.pkg, app.activity, size).catch((e) => {
-      iconMemo.delete(id);
-      throw e;
-    });
-    iconMemo.set(id, p);
-  }
-  return p;
+  return iconMemo.get(id) ?? remember(id, LauncherApps.getAppIcon(app.pkg, app.activity, size));
 }
 
 /** Square, unmasked icon for the Liquid style. Falls back to the normal icon on older builds. */
@@ -77,15 +80,37 @@ export function getIconSquare(app: AppEntry, size: number): Promise<string> | nu
   if (!LauncherApps || app.demoIcon) return null;
   if (typeof (LauncherApps as any).getAppIconSquare !== 'function') return getIcon(app, size);
   const id = `sq:${app.key}@${size}`;
-  let p = iconMemo.get(id);
-  if (!p) {
-    p = LauncherApps.getAppIconSquare(app.pkg, app.activity, size).catch((e) => {
-      iconMemo.delete(id);
-      throw e;
-    });
-    iconMemo.set(id, p);
+  return iconMemo.get(id) ?? remember(id, LauncherApps.getAppIconSquare(app.pkg, app.activity, size));
+}
+
+/** Id of an icon in the caches, matching the getters below. */
+export function iconId(kind: 'rounded' | 'square', app: AppEntry, size: number, style: ClassicIconStyle): string {
+  if (style === 'original') return kind === 'square' ? `sq:${app.key}@${size}` : `${app.key}@${size}`;
+  const tile = style === 'colour' ? 'color' : 'dark';
+  return kind === 'square' ? `sqc:${tile}:${app.key}@${size}` : `rd:${tile}:${app.key}@${size}`;
+}
+
+/** The icon's file if it is already rendered, else null. */
+export function peekIcon(id: string): string | null {
+  return iconReady.get(id) ?? null;
+}
+
+/** 0.5: square icon for the Liquid look with white plates swapped for a tile. */
+export function getIconSquareClean(app: AppEntry, size: number, style: ClassicIconStyle): Promise<string> | null {
+  if (style === 'original') return getIconSquare(app, size);
+  if (!LauncherApps || app.demoIcon) return null;
+  if (typeof (LauncherApps as any).getAppIconSquareClean !== 'function') return getIconSquare(app, size);
+  const id = iconId('square', app, size, style);
+  const p = iconMemo.get(id);
+  if (p) return p;
+  return remember(id, LauncherApps.getAppIconSquareClean(app.pkg, app.activity, size, style === 'colour' ? 'color' : 'dark'));
+}
+
+/** 0.5: render icons ahead of time, a few at a time, so the drawer scrolls without blank tiles. */
+export async function prefetchIcons(apps: AppEntry[], size: number, liquid: boolean, style: ClassicIconStyle) {
+  for (let i = 0; i < apps.length; i += 6) {
+    await Promise.all(apps.slice(i, i + 6).map((a) => (liquid ? getIconSquareClean(a, size, style) : getIconRounded(a, size, style))?.catch(() => null)));
   }
-  return p;
 }
 
 /** 0.4: rounded Classic icon with white plates swapped for a tile. Falls back to the plain icon on older builds. */
@@ -95,15 +120,7 @@ export function getIconRounded(app: AppEntry, size: number, style: ClassicIconSt
   if (typeof (LauncherApps as any).getAppIconRounded !== 'function') return getIcon(app, size);
   const tile = style === 'colour' ? 'color' : 'dark';
   const id = `rd:${tile}:${app.key}@${size}`;
-  let p = iconMemo.get(id);
-  if (!p) {
-    p = LauncherApps.getAppIconRounded(app.pkg, app.activity, size, tile).catch((e) => {
-      iconMemo.delete(id);
-      throw e;
-    });
-    iconMemo.set(id, p);
-  }
-  return p;
+  return iconMemo.get(id) ?? remember(id, LauncherApps.getAppIconRounded(app.pkg, app.activity, size, tile));
 }
 
 const has = (fn: string) => !!LauncherApps && typeof (LauncherApps as any)[fn] === 'function';
@@ -182,6 +199,7 @@ export function openAccessibilitySettings() {
 
 export async function clearIcons() {
   iconMemo.clear();
+  iconReady.clear();
   if (LauncherApps) await LauncherApps.clearIconCache();
 }
 

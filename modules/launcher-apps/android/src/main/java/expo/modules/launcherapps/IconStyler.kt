@@ -28,7 +28,13 @@ object IconStyler {
   private class Dominant(val hue: Float, val sat: Float, val share: Float)
   private class Stats(val lum: Float, val sat: Float, val opaque: Float)
 
-  fun rounded(d: Drawable, px: Int, colour: Boolean): Bitmap {
+  fun rounded(d: Drawable, px: Int, colour: Boolean): Bitmap = round(square(d, px, colour), px)
+
+  /**
+   * 0.5: the same clean-up as [rounded] but left square, for the Liquid look,
+   * which rounds and glosses the icon itself.
+   */
+  fun square(d: Drawable, px: Int, colour: Boolean): Bitmap {
     val content = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(content)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && d is AdaptiveIconDrawable) {
@@ -36,7 +42,7 @@ object IconStyler {
       val bg = d.background?.let { layer(it, px, inset) }
       val fg = d.foreground?.let { layer(it, px, inset) }
       val bgStats = bg?.let { stats(it) }
-      val plain = bgStats == null || bgStats.opaque < 0.5f || (bgStats.lum > 0.8f && bgStats.sat < 0.2f)
+      val plain = bgStats == null || bgStats.opaque < 0.5f || (bgStats.lum > 0.72f && bgStats.sat < 0.18f)
       if (!plain) {
         bg?.let { canvas.drawBitmap(it, 0f, 0f, null) }
         fg?.let { canvas.drawBitmap(it, 0f, 0f, null) }
@@ -45,7 +51,8 @@ object IconStyler {
         if (colour && Build.VERSION.SDK_INT >= 33) {
           mono = d.monochrome?.let { layer(it, px, inset) }
         }
-        placeArt(canvas, px, fg, mono, colour, full = true)
+        // Some phones bake a white plate into the foreground too.
+        placeArt(canvas, px, fg?.let { removeWhitePlate(it) }, mono, colour, full = true)
       }
     } else {
       val art = toBitmap(d, px)
@@ -57,7 +64,7 @@ object IconStyler {
         placeArt(canvas, px, trim(cleaned), null, colour, full = false)
       }
     }
-    return round(content, px)
+    return content
   }
 
   /** Tile plus logo, used when the app has no background of its own (or a plain white one). */
@@ -137,44 +144,66 @@ object IconStyler {
     return b
   }
 
-  private fun nearWhite(p: Int): Boolean =
-    Color.alpha(p) > 160 && Color.red(p) > 225 && Color.green(p) > 225 && Color.blue(p) > 225
+  /** White or light grey, as phones use for icon plates (vivo, Samsung, Xiaomi). */
+  private fun nearWhite(p: Int): Boolean {
+    if (Color.alpha(p) <= 120) return false
+    val r = Color.red(p)
+    val g = Color.green(p)
+    val b = Color.blue(p)
+    val lo = minOf(r, minOf(g, b))
+    val hi = maxOf(r, maxOf(g, b))
+    return lo > 200 && hi - lo < 28
+  }
 
-  /** Clears a white square or circle behind the art, filling in from the edges. */
+  /**
+   * Clears a white square or circle behind the art, filling in from the edges.
+   * Soft shadows and see-through edge pixels are passed through, so a plate
+   * with a drop shadow is still reached. Kept only when it removed a real plate.
+   */
   private fun removeWhitePlate(src: Bitmap): Bitmap {
     val w = src.width
     val h = src.height
     val px = IntArray(w * h)
     src.getPixels(px, 0, w, 0, 0, w, h)
-    // Only act when the edge of the art is mostly white.
-    var edge = 0
-    var white = 0
-    for (x in 0 until w) for (y in intArrayOf(h / 8, h - 1 - h / 8)) { edge++; if (nearWhite(px[y * w + x])) white++ }
-    for (y in 0 until h) for (x in intArrayOf(w / 8, w - 1 - w / 8)) { edge++; if (nearWhite(px[y * w + x])) white++ }
-    if (white < edge * 0.45f) return src
     val seen = BooleanArray(w * h)
     val queue = IntArray(w * h)
     var head = 0
     var tail = 0
+    var whites = 0
+    var minX = w
+    var maxX = -1
+    var minY = h
+    var maxY = -1
     fun push(i: Int) {
       if (!seen[i]) {
         seen[i] = true
         val p = px[i]
-        if (Color.alpha(p) < 24 || nearWhite(p)) queue[tail++] = i
+        if (Color.alpha(p) < 200 || nearWhite(p)) queue[tail++] = i
       }
     }
     for (x in 0 until w) { push(x); push((h - 1) * w + x) }
     for (y in 0 until h) { push(y * w); push(y * w + w - 1) }
     while (head < tail) {
       val i = queue[head++]
-      px[i] = Color.TRANSPARENT
       val x = i % w
       val y = i / w
+      if (nearWhite(px[i])) {
+        whites++
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+      }
+      px[i] = Color.TRANSPARENT
       if (x > 0) push(i - 1)
       if (x < w - 1) push(i + 1)
       if (y > 0) push(i - w)
       if (y < h - 1) push(i + w)
     }
+    // A plate covers a good part of the icon; a few white edge pixels are not one.
+    // It must also stretch across most of the icon, like a plate does.
+    if (whites < w * h * 0.12f) return src
+    if (maxX - minX < w * 0.7f || maxY - minY < h * 0.7f) return src
     val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     out.setPixels(px, 0, w, 0, 0, w, h)
     return out

@@ -4,7 +4,7 @@ import React, { memo, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Glass } from '../liquid/Glass';
 import { shade } from '../liquid/wallpapers';
-import { getIconRounded, getIconSquare } from '../lib/native';
+import { getIconRounded, getIconSquareClean, iconId, peekIcon } from '../lib/native';
 import { ClassicIconContext, useNotificationDot } from '../lib/iconContext';
 import { wallpaperText } from '../lib/theme';
 import type { AppEntry, Folder } from '../types';
@@ -18,10 +18,13 @@ export const AppGlyph = memo(function AppGlyph({ app, size, liquid }: { app: App
 
 const ClassicGlyph = memo(function ClassicGlyph({ app, size }: { app: AppEntry; size: number }) {
   const style = useContext(ClassicIconContext);
-  const [uri, setUri] = useState<string | null>(null);
+  const px = Math.round(Math.min(256, size * 2.5));
+  const [uri, setUri] = useState<string | null>(() => peekIcon(iconId('rounded', app, px, style)));
   useEffect(() => {
     let alive = true;
-    const p = getIconRounded(app, Math.round(Math.min(256, size * 2.5)), style);
+    const ready = peekIcon(iconId('rounded', app, px, style));
+    if (ready) return setUri(ready);
+    const p = getIconRounded(app, px, style);
     p?.then((u) => alive && setUri(u)).catch(() => {});
     return () => {
       alive = false;
@@ -45,15 +48,20 @@ export const SQUIRCLE = 0.2237;
 
 /** Glossy rounded-square icon used by the Liquid look. */
 export const LiquidGlyph = memo(function LiquidGlyph({ app, size }: { app: AppEntry; size: number }) {
-  const [uri, setUri] = useState<string | null>(null);
+  // 0.5: the same icon style setting cleans up white plates in this look too.
+  const style = useContext(ClassicIconContext);
+  const px = Math.round(Math.min(256, size * 2.5));
+  const [uri, setUri] = useState<string | null>(() => peekIcon(iconId('square', app, px, style)));
   useEffect(() => {
     let alive = true;
-    const p = getIconSquare(app, Math.round(Math.min(256, size * 2.5)));
+    const ready = peekIcon(iconId('square', app, px, style));
+    if (ready) return setUri(ready);
+    const p = getIconSquareClean(app, px, style);
     p?.then((u) => alive && setUri(u)).catch(() => {});
     return () => {
       alive = false;
     };
-  }, [app.key, size]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [app.key, size, style]); // eslint-disable-line react-hooks/exhaustive-deps
   const r = size * SQUIRCLE;
   const base = app.demoColor ?? '#3B4A6B';
   return (

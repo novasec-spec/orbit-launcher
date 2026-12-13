@@ -10,6 +10,8 @@ export type Action =
   | { type: 'AUTO_ADD_HOME'; keys: string[] }
   | { type: 'REMOVE_HOME'; id: string }
   | { type: 'MOVE_HOME'; id: string; delta: number }
+  /** 0.5: drag and drop. Moves an item to where another one sits. */
+  | { type: 'MOVE_HOME_TO'; id: string; targetId: string }
   | { type: 'DOCK_ADD'; key: string }
   | { type: 'DOCK_REMOVE'; key: string }
   | { type: 'CREATE_FOLDER'; name: string; apps: string[]; color: string }
@@ -75,6 +77,15 @@ export function reducer(s: LauncherState, a: Action): LauncherState {
       if (i < 0 || j < 0 || j >= s.home.length) return s;
       const home = [...s.home];
       [home[i], home[j]] = [home[j], home[i]];
+      return { ...s, home };
+    }
+    case 'MOVE_HOME_TO': {
+      const i = s.home.findIndex((h) => h.id === a.id);
+      const j = s.home.findIndex((h) => h.id === a.targetId);
+      if (i < 0 || j < 0 || i === j) return s;
+      const home = [...s.home];
+      const [moved] = home.splice(i, 1);
+      home.splice(j, 0, moved);
       return { ...s, home };
     }
     case 'DOCK_ADD':

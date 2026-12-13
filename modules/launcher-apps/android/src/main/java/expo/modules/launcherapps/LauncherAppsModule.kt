@@ -297,7 +297,7 @@ class LauncherAppsModule : Module() {
       val px = size.coerceIn(48, 256)
       val st = if (style == "color") "color" else "dark"
       val dir = File(context.cacheDir, "orbit-icons").apply { mkdirs() }
-      val safe = "rd_${st}_${pkg}_${activity ?: "main"}_$px".replace(Regex("[^A-Za-z0-9_.]"), "_")
+      val safe = "rd2_${st}_${pkg}_${activity ?: "main"}_$px".replace(Regex("[^A-Za-z0-9_.]"), "_")
       val file = File(dir, "$safe.png")
       if (!file.exists()) {
         val pm = context.packageManager
@@ -305,6 +305,25 @@ class LauncherAppsModule : Module() {
           if (activity != null) pm.getActivityIcon(ComponentName(pkg, activity)) else pm.getApplicationIcon(pkg)
         }.getOrElse { pm.defaultActivityIcon }
         val bmp = IconStyler.rounded(drawable, px, st == "color")
+        FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      }
+      Uri.fromFile(file).toString()
+    }
+
+    // 0.5: square, cleaned icon for the Liquid look (white plates swapped
+    // for a tile). The JS side rounds and glosses it.
+    AsyncFunction("getAppIconSquareClean") { pkg: String, activity: String?, size: Int, style: String ->
+      val px = size.coerceIn(48, 256)
+      val st = if (style == "color") "color" else "dark"
+      val dir = File(context.cacheDir, "orbit-icons").apply { mkdirs() }
+      val safe = "sqc_${st}_${pkg}_${activity ?: "main"}_$px".replace(Regex("[^A-Za-z0-9_.]"), "_")
+      val file = File(dir, "$safe.png")
+      if (!file.exists()) {
+        val pm = context.packageManager
+        val drawable: Drawable = runCatching {
+          if (activity != null) pm.getActivityIcon(ComponentName(pkg, activity)) else pm.getApplicationIcon(pkg)
+        }.getOrElse { pm.defaultActivityIcon }
+        val bmp = IconStyler.square(drawable, px, st == "color")
         FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
       }
       Uri.fromFile(file).toString()

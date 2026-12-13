@@ -115,7 +115,13 @@ export type Settings = {
   notificationDots: boolean;
   /** Show the number of notifications in the dot, not only a dot. */
   notificationCounts: boolean;
+  // Added in 0.5. Older saves get these from the defaults.
+  /** App drawer background: the wallpaper blurred, solid, or the see-through glass of 0.4. */
+  drawerBackground: DrawerBackground;
 };
+
+/** 0.5: what sits behind the app drawer. */
+export type DrawerBackground = 'blur' | 'solid' | 'glass';
 
 /** 0.4: how the Classic look draws app icons. */
 export type ClassicIconStyle = 'rounded' | 'colour' | 'original';

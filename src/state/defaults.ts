@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   classicIcons: 'rounded',
   notificationDots: true,
   notificationCounts: true,
+  drawerBackground: 'blur',
 };
 
 export const DEFAULT_MODES: Mode[] = [

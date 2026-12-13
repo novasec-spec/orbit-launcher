@@ -31,6 +31,8 @@ declare class LauncherAppsModule extends NativeModule<LauncherAppsModuleEvents> 
   getUsageStats(days: number): Promise<NativeUsage[]>;
   /** 0.4: rounded Classic icon; style 'dark' or 'color' sets the tile used instead of a white plate. */
   getAppIconRounded(pkg: string, activity: string | null, size: number, style: string): Promise<string>;
+  /** 0.5: square cleaned icon for the Liquid look; style 'dark' or 'color'. */
+  getAppIconSquareClean(pkg: string, activity: string | null, size: number, style: string): Promise<string>;
   /** 0.4: true when Android shares app shortcuts with Orbit (it is the default home app). */
   canUseShortcuts(): boolean;
   getShortcuts(pkg: string): Promise<NativeShortcut[]>;

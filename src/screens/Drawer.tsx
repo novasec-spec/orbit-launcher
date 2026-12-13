@@ -1,21 +1,83 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Image, Keyboard, Modal, PanResponder, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import type { TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppGlyph, AppIcon } from '../components/AppIcon';
 import { Chips } from '../components/ui';
 import { COMMAND_HINTS, CommandResult, runCommands } from '../lib/commands';
-import { native } from '../lib/native';
+import { native, prefetchIcons } from '../lib/native';
+import { sceneDef, wallpaperDef } from '../liquid/wallpapers';
 import { searchApps, suggest } from '../lib/search';
 import type { Palette } from '../lib/theme';
 import { useStore } from '../state/store';
-import type { AppEntry } from '../types';
+import type { AppEntry, Settings } from '../types';
 
 type Sort = 'az' | 'used' | 'new';
 
 const CATEGORY_LABEL: Record<string, string> = { social: 'Social', media: 'Media', work: 'Work', games: 'Games', news: 'News', maps: 'Maps', other: 'Other' };
+
+/** 0.5: what sits behind the drawer, so the home screen no longer shows through. */
+function DrawerBackdrop({ s, dark }: { s: Settings; dark: boolean }) {
+  const mode = s.drawerBackground ?? 'blur';
+  if (mode !== 'blur') return null;
+  const liquid = s.look === 'liquid';
+  const scene = liquid ? sceneDef(s.wallpaper) : null;
+  const grad = liquid && !scene ? wallpaperDef(s.wallpaper) : null;
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {scene ? (
+        // The small preview picture, softened, is plenty for a blurred backdrop and costs little.
+        <Image source={scene.thumb} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={4} />
+      ) : grad ? (
+        grad.layers.map((l, i) => <LinearGradient key={i} colors={l.colors} start={l.start} end={l.end} locations={l.locations} style={StyleSheet.absoluteFill} />)
+      ) : null}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: dark ? (scene || grad ? 'rgba(8,10,18,0.66)' : '#0D0F17') : scene || grad ? 'rgba(246,247,251,0.74)' : '#F4F5FA' }]} />
+    </View>
+  );
+}
+
+type RowProps = {
+  row: AppEntry[];
+  grid: boolean;
+  rowH: number;
+  cellW: number;
+  iconSize: number;
+  showLabels: boolean;
+  liquid: boolean;
+  textColor: string;
+  dimColor: string;
+  locked: Set<string>;
+  mindful: Set<string>;
+  labelOf: (a: AppEntry) => string;
+  onRun: (a: AppEntry) => void;
+  onLong: (a: AppEntry) => void;
+};
+
+/** One drawer row. Memoised with steady callbacks so scrolling doesn't re-render rows that didn't change. */
+const DrawerRow = memo(function DrawerRow({ row, grid, rowH, cellW, iconSize, showLabels, liquid, textColor, dimColor, locked, mindful, labelOf, onRun, onLong }: RowProps) {
+  if (grid)
+    return (
+      <View style={{ flexDirection: 'row', height: rowH }}>
+        {row.map((a) => (
+          <AppIcon liquid={liquid} key={a.key} app={a} label={labelOf(a)} size={iconSize} width={cellW} showLabel={showLabels} labelColor={textColor} locked={locked.has(a.key)} mindful={mindful.has(a.key)} onPress={() => onRun(a)} onLongPress={() => onLong(a)} />
+        ))}
+      </View>
+    );
+  const a = row[0];
+  return (
+    <Pressable onPress={() => onRun(a)} onLongPress={() => onLong(a)} style={({ pressed }) => [styles.listRow, { height: rowH, opacity: pressed ? 0.6 : 1 }]}>
+      <AppGlyph liquid={liquid} app={a} size={40} />
+      <Text style={[styles.resultTitle, { color: textColor, flex: 1 }]} numberOfLines={1}>
+        {labelOf(a)}
+      </Text>
+      {locked.has(a.key) ? <Ionicons name="lock-closed" size={15} color={dimColor} /> : null}
+      {mindful.has(a.key) ? <Ionicons name="leaf-outline" size={15} color={dimColor} /> : null}
+    </Pressable>
+  );
+});
 
 export function Drawer({
   visible,
@@ -35,7 +97,7 @@ export function Drawer({
   const { state, dispatch, apps, visibleApps, labelOf, launch, tap, authenticate, mode } = useStore();
   const s = state.settings;
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
   const [sort, setSort] = useState<Sort>('az');
@@ -159,12 +221,37 @@ export function Drawer({
     return out;
   }, [listed, cols]);
   const rowH = s.drawerLayout === 'grid' ? iconSize + (s.showLabels ? 40 : 20) : 60;
+  const firstRows = Math.ceil(height / rowH) + 1;
+
+  // 0.5: steady callbacks and sets so drawer rows stay memoised while scrolling.
+  const runRef = useRef(run);
+  runRef.current = run;
+  const onRun = useCallback((a: AppEntry) => runRef.current(a), []);
+  const longRef = useRef(onAppLongPress);
+  longRef.current = onAppLongPress;
+  const onLong = useCallback((a: AppEntry) => {
+    tap('medium');
+    longRef.current(a);
+  }, [tap]);
+  const lockedSet = useMemo(() => new Set(state.locked), [state.locked]);
+  const mindfulSet = useMemo(() => new Set(state.mindful), [state.mindful]);
+
+  // 0.5: render every icon ahead of time, shortly after the app list loads,
+  // so the drawer never shows blank tiles while you scroll.
+  const iconPx = Math.round(Math.min(256, iconSize * 2.5));
+  useEffect(() => {
+    const t = setTimeout(() => {
+      prefetchIcons(visibleApps, iconPx, !!p.liquid, s.classicIcons ?? 'rounded').catch(() => {});
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [visibleApps, iconPx, p.liquid, s.classicIcons]);
 
   const textStyle = { color: p.text };
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
-      <View style={[styles.root, { backgroundColor: p.surfaceStrong, paddingTop: insets.top + 8, paddingBottom: insets.bottom }]}>
+      <View style={[styles.root, { backgroundColor: (s.drawerBackground ?? 'blur') === 'glass' ? p.surfaceStrong : p.dark ? '#0D0F17' : '#F4F5FA', paddingTop: insets.top + 8, paddingBottom: insets.bottom }]}>
+        <DrawerBackdrop s={s} dark={p.dark} />
         <View style={[styles.searchBox, { borderColor: p.border, backgroundColor: p.dark ? '#ffffff10' : '#00000008' }]}>
           <Ionicons name={vault ? 'key-outline' : 'search'} size={20} color={p.textDim} />
           <TextInput
@@ -306,29 +393,32 @@ export function Drawer({
                 data={rows}
                 keyExtractor={(r) => r[0].key}
                 getItemLayout={(_d, i) => ({ length: rowH, offset: rowH * i, index: i })}
-                initialNumToRender={12}
+                initialNumToRender={firstRows}
+                maxToRenderPerBatch={6}
+                updateCellsBatchingPeriod={16}
                 windowSize={s.lowEnd ? 5 : 9}
                 removeClippedSubviews
+                overScrollMode="never"
                 style={{ flex: 1 }}
                 contentContainerStyle={{ paddingHorizontal: 6, paddingBottom: 24 }}
-                renderItem={({ item: row }) =>
-                  s.drawerLayout === 'grid' ? (
-                    <View style={{ flexDirection: 'row', height: rowH }}>
-                      {row.map((a) => (
-                        <AppIcon liquid={p.liquid} key={a.key} app={a} label={labelOf(a)} size={iconSize} width={cellW} showLabel={s.showLabels} labelColor={p.text} locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => run(a)} onLongPress={() => { tap('medium'); onAppLongPress(a); }} />
-                      ))}
-                    </View>
-                  ) : (
-                    <Pressable onPress={() => run(row[0])} onLongPress={() => { tap('medium'); onAppLongPress(row[0]); }} style={({ pressed }) => [styles.listRow, { height: rowH, opacity: pressed ? 0.6 : 1 }]}>
-                      <AppGlyph liquid={p.liquid} app={row[0]} size={40} />
-                      <Text style={[styles.resultTitle, textStyle, { flex: 1 }]} numberOfLines={1}>
-                        {labelOf(row[0])}
-                      </Text>
-                      {state.locked.includes(row[0].key) ? <Ionicons name="lock-closed" size={15} color={p.textDim} /> : null}
-                      {state.mindful.includes(row[0].key) ? <Ionicons name="leaf-outline" size={15} color={p.textDim} /> : null}
-                    </Pressable>
-                  )
-                }
+                renderItem={({ item: row }) => (
+                  <DrawerRow
+                    row={row}
+                    grid={s.drawerLayout === 'grid'}
+                    rowH={rowH}
+                    cellW={cellW}
+                    iconSize={iconSize}
+                    showLabels={s.showLabels}
+                    liquid={!!p.liquid}
+                    textColor={p.text}
+                    dimColor={p.textDim}
+                    locked={lockedSet}
+                    mindful={mindfulSet}
+                    labelOf={labelOf}
+                    onRun={onRun}
+                    onLong={onLong}
+                  />
+                )}
               />
               {letters.length > 1 ? (
                 <View
