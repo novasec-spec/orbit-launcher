@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, FolderIcon, LiquidFolderIcon } from '../components/AppIcon';
 import { HomeHeader } from '../components/HomeHeader';
-import { Glass } from '../liquid/Glass';
-import { LiquidNotes, LiquidWidgets } from '../liquid/Widgets';
+import { Glass, wallpaperScroll } from '../liquid/Glass';
+import { LiquidMostUsed, LiquidNotes, LiquidWidgets } from '../liquid/Widgets';
 import { suggest } from '../lib/search';
 import { wallpaperText } from '../lib/theme';
 import { useStore } from '../state/store';
@@ -31,7 +31,7 @@ type Props = {
 const DEV_PKGS = ['com.termux', 'host.exp.exponent', 'com.github.android'];
 
 export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(props, ref) {
-  const { state, dispatch, appMap, visibleApps, isVisible, labelOf, launch, mode, tap } = useStore();
+  const { state, dispatch, appMap, visibleApps, isVisible, labelOf, launch, mode, tap, mostUsed } = useStore();
   const s = state.settings;
   const liquid = s.look === 'liquid';
   const [editing, setEditing] = useState(false);
@@ -65,9 +65,18 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
     [state.home, state.folders, appMap, isVisible]
   );
   const openNotesAll = state.notes.filter((n) => !n.done);
-  // Liquid: widgets and notes live on page one and take some of its rows.
+  // 0.3: "Most used" row on page one (Liquid look).
+  const mostCount = Math.min(s.columns, 5);
+  const showMost = liquid && s.showMostUsed && mostUsed.length > 0;
+  // Liquid: widgets, notes and the Most used row live on page one and take some of its rows.
   const firstCap = liquid
-    ? Math.max(s.columns, perPage - (s.showWidgets ? 3 : 0) * s.columns - (s.showNotesCard && openNotesAll.length > 0 ? 1 : 0) * s.columns)
+    ? Math.max(
+        s.columns,
+        perPage -
+          (s.showWidgets ? 3 : 0) * s.columns -
+          (s.showNotesCard && openNotesAll.length > 0 ? 1 : 0) * s.columns -
+          (showMost ? 1 : 0) * s.columns
+      )
     : perPage;
   const pages = useMemo(() => {
     const out: HomeItem[][] = [homeItems.slice(0, firstCap)];
@@ -244,12 +253,14 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
       </Pressable>
       )}
 
-      <ScrollView
-        ref={pager}
+      <Animated.ScrollView
+        ref={pager as any}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: wallpaperScroll } } }], { useNativeDriver: true })}
+        scrollEventThrottle={16}
         style={{ flex: 1 }}
       >
         {pages.map((items, i) => (
@@ -257,6 +268,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
             {liquid && i === 0 ? (
               <>
                 {s.showWidgets ? <LiquidWidgets onModePress={props.onModes} onFocusPress={props.onFocus} /> : <View style={{ height: 12 }} />}
+                {showMost ? <LiquidMostUsed count={mostCount} iconSize={iconSize} onLongPress={(a) => props.onAppLongPress(a)} /> : null}
                 {s.showNotesCard && openNotes.length > 0 ? <LiquidNotes notes={openNotes} onPress={props.onNotes} /> : null}
               </>
             ) : null}
@@ -266,7 +278,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
             ) : null}
           </Pressable>
         ))}
-      </ScrollView>
+      </Animated.ScrollView>
 
       {pages.length > 1 && liquid ? (
         <View style={{ alignItems: 'center', paddingVertical: 6 }}>

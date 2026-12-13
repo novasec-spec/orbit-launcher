@@ -7,6 +7,7 @@ export type Action =
   | { type: 'SET_GESTURE'; name: GestureName; action: GestureAction }
   | { type: 'SEED'; home: string[]; dock: string[] }
   | { type: 'ADD_HOME'; key: string }
+  | { type: 'AUTO_ADD_HOME'; keys: string[] }
   | { type: 'REMOVE_HOME'; id: string }
   | { type: 'MOVE_HOME'; id: string; delta: number }
   | { type: 'DOCK_ADD'; key: string }
@@ -56,6 +57,16 @@ export function reducer(s: LauncherState, a: Action): LauncherState {
     case 'ADD_HOME':
       if (s.home.some((h) => h.type === 'app' && h.ref === a.key)) return s;
       return { ...s, home: [...s.home, { id: uid(), type: 'app', ref: a.key }] };
+    case 'AUTO_ADD_HOME': {
+      const onHome = new Set(s.home.filter((h) => h.type === 'app').map((h) => h.ref));
+      const keys = a.keys.filter((k) => !onHome.has(k) && !s.autoAdded.includes(k));
+      if (!keys.length) return s;
+      return {
+        ...s,
+        home: [...s.home, ...keys.map((ref) => ({ id: uid(), type: 'app' as const, ref }))],
+        autoAdded: [...s.autoAdded, ...keys],
+      };
+    }
     case 'REMOVE_HOME':
       return { ...s, home: s.home.filter((h) => h.id !== a.id) };
     case 'MOVE_HOME': {

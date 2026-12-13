@@ -1,7 +1,7 @@
 import { Alert, Linking } from 'react-native';
 import LauncherApps from '../../modules/launcher-apps';
 import type { DeviceInfo } from '../../modules/launcher-apps';
-import type { AppEntry, IconName } from '../types';
+import type { AppEntry, IconName, SystemUsage } from '../types';
 
 /** True when running as a real build with the Orbit native module. */
 export const hasNative = LauncherApps != null;
@@ -137,6 +137,30 @@ export const native = {
     }),
   deviceInfo: (): DeviceInfo | null => (LauncherApps ? LauncherApps.getDeviceInfo() : null),
 };
+
+/** 0.3: true when Usage access is on for Orbit (older builds: false). */
+export function hasUsageAccess(): boolean {
+  if (!LauncherApps || typeof (LauncherApps as any).hasUsageAccess !== 'function') return false;
+  try {
+    return LauncherApps.hasUsageAccess();
+  } catch {
+    return false;
+  }
+}
+
+/** 0.3: Android's foreground time per package for the last `days` days. */
+export async function loadSystemUsage(days = 7): Promise<Record<string, SystemUsage> | null> {
+  if (!hasUsageAccess()) return null;
+  const list = await LauncherApps!.getUsageStats(days);
+  const out: Record<string, SystemUsage> = {};
+  for (const u of list) out[u.pkg] = { foregroundMs: u.foregroundMs, lastUsed: u.lastUsed };
+  return out;
+}
+
+/** Opens Android's Usage access page, where the user can switch it on for Orbit. */
+export function openUsageAccess() {
+  return native.systemSettings('android.settings.USAGE_ACCESS_SETTINGS');
+}
 
 export function onPackagesChanged(cb: () => void): () => void {
   if (!LauncherApps) return () => {};

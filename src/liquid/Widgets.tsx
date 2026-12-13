@@ -2,9 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Battery from 'expo-battery';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppIcon } from '../components/AppIcon';
 import { native } from '../lib/native';
 import { useStore } from '../state/store';
-import type { Note } from '../types';
+import type { AppEntry, Note } from '../types';
 import { Glass } from './Glass';
 
 function useNow(ms: number) {
@@ -115,7 +116,48 @@ export function LiquidNotes({ notes, onPress }: { notes: Note[]; onPress: () => 
   );
 }
 
+/**
+ * 0.3: "Most used" glass row on page one. It fills itself from how often
+ * you open apps, so the apps you reach for most are always one tap away.
+ */
+export function LiquidMostUsed({ count, iconSize, onLongPress }: { count: number; iconSize: number; onLongPress: (app: AppEntry) => void }) {
+  const { state, mostUsed, labelOf, launch, tap } = useStore();
+  const { width } = useWindowDimensions();
+  const apps = mostUsed.slice(0, count);
+  if (!apps.length) return null;
+  const inner = width - 22 * 2 - 12;
+  return (
+    <View style={{ marginHorizontal: 22, marginTop: 14 }}>
+      <Glass radius={26} style={{ paddingTop: 10, paddingBottom: 4, paddingHorizontal: 6 }}>
+        <View style={[styles.inline, { paddingHorizontal: 8 }]}>
+          <Ionicons name="flame" size={14} color="#FF9F0A" />
+          <Text style={[styles.mostTitle, shadow]}>Most used</Text>
+        </View>
+        <View style={{ flexDirection: 'row' }}>
+          {apps.map((a) => (
+            <AppIcon
+              key={a.key}
+              app={a}
+              label={labelOf(a)}
+              size={Math.round(iconSize * 0.82)}
+              width={inner / count}
+              showLabel
+              onWallpaper
+              liquid
+              locked={state.locked.includes(a.key)}
+              mindful={state.mindful.includes(a.key)}
+              onPress={() => launch(a)}
+              onLongPress={() => { tap('medium'); onLongPress(a); }}
+            />
+          ))}
+        </View>
+      </Glass>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  mostTitle: { color: '#fff', fontWeight: '700', fontSize: 13 },
   clockWrap: { alignItems: 'center', paddingTop: 14, paddingBottom: 4 },
   clockDate: { color: '#fff', fontSize: 17, fontWeight: '600', opacity: 0.92 },
   clockTime: { color: '#fff', fontSize: 78, fontWeight: '700', letterSpacing: -2, marginTop: -6 },

@@ -1,6 +1,6 @@
 import { NativeModule, requireOptionalNativeModule } from 'expo';
 
-import type { DeviceInfo, LauncherAppsModuleEvents, NativeApp } from './LauncherApps.types';
+import type { DeviceInfo, LauncherAppsModuleEvents, NativeApp, NativeUsage } from './LauncherApps.types';
 
 declare class LauncherAppsModule extends NativeModule<LauncherAppsModuleEvents> {
   getInstalledApps(): Promise<NativeApp[]>;
@@ -25,6 +25,10 @@ declare class LauncherAppsModule extends NativeModule<LauncherAppsModuleEvents> 
   setTorch(on: boolean): Promise<boolean>;
   toggleTorch(): Promise<boolean>;
   getDeviceInfo(): DeviceInfo;
+  /** 0.3: true when Usage access is on for Orbit. */
+  hasUsageAccess(): boolean;
+  /** 0.3: foreground time per app over the last `days` days. Empty without Usage access. */
+  getUsageStats(days: number): Promise<NativeUsage[]>;
 }
 
 /**

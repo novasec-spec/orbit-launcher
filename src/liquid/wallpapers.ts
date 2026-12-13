@@ -1,4 +1,5 @@
-import type { WallpaperId } from '../types';
+import type { ImageSourcePropType } from 'react-native';
+import type { SceneId, WallpaperId } from '../types';
 
 export type GradientLayer = { colors: [string, string, ...string[]]; start: { x: number; y: number }; end: { x: number; y: number }; locations?: [number, number, ...number[]] };
 export type WallpaperDef = { id: WallpaperId; name: string; layers: GradientLayer[]; dark: boolean };
@@ -67,6 +68,31 @@ export const WALLPAPERS: WallpaperDef[] = [
     ],
   },
 ];
+
+export type SceneDef = { id: SceneId; name: string; image: ImageSourcePropType; thumb: ImageSourcePropType; dark: boolean };
+
+/**
+ * 0.3: scenic picture wallpapers. Orbit draws them itself with
+ * tools/wallpapers/make_wallpapers.py. Each is a little wider than a phone,
+ * so the home screen can slide it as you change pages.
+ */
+export const SCENES: SceneDef[] = [
+  { id: 'aurora-lake', name: 'Aurora', image: require('../../assets/wallpapers/aurora-lake.jpg'), thumb: require('../../assets/wallpapers/aurora-lake-thumb.jpg'), dark: true },
+  { id: 'savanna', name: 'Savanna', image: require('../../assets/wallpapers/savanna.jpg'), thumb: require('../../assets/wallpapers/savanna-thumb.jpg'), dark: true },
+  { id: 'peaks', name: 'Peaks', image: require('../../assets/wallpapers/peaks.jpg'), thumb: require('../../assets/wallpapers/peaks-thumb.jpg'), dark: true },
+  { id: 'lagoon', name: 'Lagoon', image: require('../../assets/wallpapers/lagoon.jpg'), thumb: require('../../assets/wallpapers/lagoon-thumb.jpg'), dark: false },
+  { id: 'dunes', name: 'Dunes', image: require('../../assets/wallpapers/dunes.jpg'), thumb: require('../../assets/wallpapers/dunes-thumb.jpg'), dark: false },
+  { id: 'pines', name: 'Pines', image: require('../../assets/wallpapers/pines.jpg'), thumb: require('../../assets/wallpapers/pines-thumb.jpg'), dark: false },
+  { id: 'nebula', name: 'Nebula', image: require('../../assets/wallpapers/nebula.jpg'), thumb: require('../../assets/wallpapers/nebula-thumb.jpg'), dark: true },
+  { id: 'liquid', name: 'Liquid', image: require('../../assets/wallpapers/liquid.jpg'), thumb: require('../../assets/wallpapers/liquid-thumb.jpg'), dark: true },
+];
+
+export function sceneDef(id: WallpaperId): SceneDef | null {
+  return SCENES.find((w) => w.id === id) ?? null;
+}
+
+/** How much wider than the screen a scene is drawn, for the page slide. */
+export const PARALLAX_EXTRA = 0.18;
 
 export function wallpaperDef(id: WallpaperId): WallpaperDef | null {
   return WALLPAPERS.find((w) => w.id === id) ?? null;

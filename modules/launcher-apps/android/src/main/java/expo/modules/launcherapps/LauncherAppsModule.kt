@@ -1,6 +1,8 @@
 package expo.modules.launcherapps
 
 import android.annotation.SuppressLint
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -18,6 +20,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.os.Build
+import android.os.Process
 import android.provider.AlarmClock
 import android.provider.Settings
 import expo.modules.kotlin.exception.Exceptions
@@ -261,6 +264,27 @@ class LauncherAppsModule : Module() {
       torchOn
     }
 
+    // 0.3: Android's own app usage, so "Most used" works from day one.
+    // Needs Usage access, which the user turns on in Android settings.
+    Function("hasUsageAccess") { hasUsageAccess() }
+
+    AsyncFunction("getUsageStats") { days: Int ->
+      if (!hasUsageAccess()) return@AsyncFunction emptyList<Map<String, Any>>()
+      val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+      val end = System.currentTimeMillis()
+      val begin = end - days.coerceIn(1, 60).toLong() * 24L * 3600L * 1000L
+      val stats = usm.queryAndAggregateUsageStats(begin, end)
+      stats.values
+        .filter { it.totalTimeInForeground > 0 && it.packageName != context.packageName }
+        .map {
+          mapOf(
+            "pkg" to it.packageName,
+            "foregroundMs" to it.totalTimeInForeground.toDouble(),
+            "lastUsed" to it.lastTimeUsed.toDouble()
+          )
+        }
+    }
+
     Function("getDeviceInfo") {
       mapOf(
         "release" to Build.VERSION.RELEASE,
@@ -270,6 +294,17 @@ class LauncherAppsModule : Module() {
         "abi" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown")
       )
     }
+  }
+
+  private fun hasUsageAccess(): Boolean {
+    val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+    } else {
+      @Suppress("DEPRECATION")
+      ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+    }
+    return mode == AppOpsManager.MODE_ALLOWED
   }
 
   private fun startFromBestContext(intent: Intent) {

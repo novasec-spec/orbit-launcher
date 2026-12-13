@@ -30,10 +30,14 @@ export const DEFAULT_SETTINGS: Settings = {
     twoFingerUp: { type: 'settings' },
   },
   look: 'liquid',
-  wallpaper: 'aurora',
+  wallpaper: 'aurora-lake',
   glass: 0.7,
   controlCentre: true,
   showWidgets: true,
+  parallax: true,
+  showMostUsed: true,
+  autoAddMostUsed: true,
+  useSystemUsage: true,
 };
 
 export const DEFAULT_MODES: Mode[] = [
@@ -60,6 +64,7 @@ export function initialState(): LauncherState {
     searchHistory: [],
     focus: null,
     onboarded: false,
+    autoAdded: [],
   };
 }
 
@@ -75,8 +80,11 @@ export function migrate(saved: Partial<LauncherState> | null): LauncherState {
       ...(saved.settings ?? {}),
       // First run of 0.2 on an older save: switch to the Liquid look's 4 x 6 grid once.
       ...(saved.settings && saved.settings.look === undefined ? { columns: 4, rows: 6 } : {}),
+      // First run of 0.3 on an older save: swap the old gradient default for the new scenic one.
+      ...(saved.settings && saved.settings.showMostUsed === undefined && (saved.settings.wallpaper ?? 'aurora') === 'aurora' ? { wallpaper: 'aurora-lake' as const } : {}),
       gestures: { ...base.settings.gestures, ...(saved.settings?.gestures ?? {}) },
     },
+    autoAdded: saved.autoAdded ?? [],
     modes: (saved.modes ?? base.modes).map((m) => ({ ...base.modes[0], ...m, blockCategories: m.blockCategories ?? [] })),
   };
 }

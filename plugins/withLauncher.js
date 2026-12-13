@@ -47,9 +47,26 @@ function setWallpaperTheme(styles) {
   return styles;
 }
 
+// 0.3: Usage access lets "Most used" read Android's app usage. It is a
+// special permission the user turns on in Android settings, so lint is told
+// it is expected here.
+function addUsageStatsPermission(androidManifest) {
+  const manifest = androidManifest.manifest;
+  manifest.$ = manifest.$ || {};
+  manifest.$['xmlns:tools'] = manifest.$['xmlns:tools'] || 'http://schemas.android.com/tools';
+  const perms = manifest['uses-permission'] || [];
+  const name = 'android.permission.PACKAGE_USAGE_STATS';
+  if (!perms.some((p) => p.$['android:name'] === name)) {
+    perms.push({ $: { 'android:name': name, 'tools:ignore': 'ProtectedPermissions' } });
+  }
+  manifest['uses-permission'] = perms;
+  return androidManifest;
+}
+
 module.exports = function withLauncher(config) {
   config = withAndroidManifest(config, (c) => {
     c.modResults = addHomeIntentFilter(c.modResults);
+    c.modResults = addUsageStatsPermission(c.modResults);
     return c;
   });
   config = withAndroidStyles(config, (c) => {

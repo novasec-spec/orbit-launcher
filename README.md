@@ -2,6 +2,15 @@
 
 Your own Android home screen, built with Expo SDK 58, React Native 0.88 and TypeScript. Ionicons everywhere, no emoji in the UI. The full feature spec lives in the "Orbit Launcher spec" Claude Doc.
 
+## New in 0.3: picture wallpapers and Most used
+
+- Eight scenic wallpapers drawn by Orbit (Aurora, Savanna, Peaks, Lagoon, Dunes, Pines, Nebula, Liquid). Aurora is the new default. They live in `assets/wallpapers/` and are made by `python3 tools/wallpapers/make_wallpapers.py` (numpy + Pillow).
+- The wallpaper slides a little as you swipe between home pages (Settings > Slide wallpaper with pages).
+- A "Most used" glass row on page one fills itself from the apps you open most.
+- Orbit can add often used apps to your home pages by itself (once each; a removed app stays removed).
+- With Usage access turned on (Settings > Most used apps), Orbit also counts the last week of Android's own app usage, so Most used works from day one. Nothing leaves the phone.
+- The gradient wallpapers and the classic look are still there.
+
 ## New in 0.2: Liquid look
 
 The default look is now **Liquid glass**, an iPhone-style home screen. Switch back any time in Settings > Look > Classic.

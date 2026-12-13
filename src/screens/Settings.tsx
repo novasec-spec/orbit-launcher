@@ -2,11 +2,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Button, Chips, Field, Row, SectionTitle, Sheet, Stepper, SwitchRow } from '../components/ui';
-import { clearIcons, hasNative, native } from '../lib/native';
+import { clearIcons, hasNative, native, openUsageAccess } from '../lib/native';
 import { ACCENTS, Palette } from '../lib/theme';
-import { WALLPAPERS } from '../liquid/wallpapers';
+import { SCENES, WALLPAPERS } from '../liquid/wallpapers';
 import { useStore } from '../state/store';
 import type { GestureAction, GestureName, Mode } from '../types';
 import type { PickerRequest } from './AppPicker';
@@ -36,7 +36,7 @@ const ACTIONS: Array<{ value: GestureAction['type']; label: string }> = [
 const CATEGORIES = ['social', 'media', 'games', 'news', 'work', 'maps', 'other'];
 
 export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean; onClose: () => void; p: Palette; pick: (r: PickerRequest) => void }) {
-  const { state, dispatch, apps, appMap, labelOf, refreshApps, authenticate } = useStore();
+  const { state, dispatch, apps, appMap, labelOf, refreshApps, authenticate, usageAccess, refreshSystemUsage, mostUsed } = useStore();
   const s = state.settings;
   const set = (patch: Partial<typeof s>) => dispatch({ type: 'SET_SETTINGS', patch });
   const [openGesture, setOpenGesture] = useState<GestureName | null>(null);
@@ -102,6 +102,12 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
               <Ionicons name="phone-portrait-outline" size={20} color={p.text} />
               <Text style={{ color: p.text, fontSize: 10, marginTop: 4 }}>Phone</Text>
             </Pressable>
+            {SCENES.map((w) => (
+              <Pressable key={w.id} onPress={() => set({ wallpaper: w.id })} style={[liquidStyles.wp, { borderColor: s.wallpaper === w.id ? p.accent : p.border }]} accessibilityLabel={`${w.name} wallpaper`}>
+                <Image source={w.thumb} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                <Text style={liquidStyles.wpName}>{w.name}</Text>
+              </Pressable>
+            ))}
             {WALLPAPERS.map((w) => (
               <Pressable key={w.id} onPress={() => set({ wallpaper: w.id })} style={[liquidStyles.wp, { borderColor: s.wallpaper === w.id ? p.accent : p.border }]} accessibilityLabel={`${w.name} wallpaper`}>
                 {w.layers.map((l, i) => (
@@ -111,12 +117,29 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
               </Pressable>
             ))}
           </View>
+          <SwitchRow p={p} icon="swap-horizontal-outline" title="Slide wallpaper with pages" subtitle="The picture wallpapers move a little as you swipe between home pages" value={s.parallax} onChange={(parallax) => set({ parallax })} />
           <Stepper p={p} icon="water-outline" title="Glass strength" value={s.glass} min={0.2} max={1} step={0.1} format={(v) => `${Math.round(v * 100)}%`} onChange={(glass) => set({ glass })} />
           <SwitchRow p={p} icon="apps-outline" title="Widgets on page one" subtitle="Time, date, battery, mode and focus" value={s.showWidgets} onChange={(showWidgets) => set({ showWidgets })} />
           <SwitchRow p={p} icon="options-outline" title="Control Centre" subtitle="Swipe down on the right half of the home screen" value={s.controlCentre} onChange={(controlCentre) => set({ controlCentre })} />
           <Text style={{ color: p.textDim, fontSize: 12 }}>Long press empty space to edit the home screen. Icons wobble, and the minus button takes them off.</Text>
         </>
       ) : null}
+
+      <SectionTitle p={p}>Most used apps</SectionTitle>
+      {s.look === 'liquid' ? (
+        <SwitchRow p={p} icon="flame-outline" title="Most used row" subtitle="A row on page one that fills itself with the apps you open most" value={s.showMostUsed} onChange={(showMostUsed) => set({ showMostUsed })} />
+      ) : null}
+      <SwitchRow p={p} icon="add-circle-outline" title="Add often used apps to home" subtitle="Orbit puts an app you use a lot on your home pages by itself. If you take it off, it stays off." value={s.autoAddMostUsed} onChange={(autoAddMostUsed) => set({ autoAddMostUsed })} />
+      {hasNative ? (
+        usageAccess ? (
+          <SwitchRow p={p} icon="analytics-outline" title="Count Android's app usage" subtitle="Also uses the last week of usage from Android, not only opens from Orbit" value={s.useSystemUsage} onChange={(useSystemUsage) => { set({ useSystemUsage }); setTimeout(() => refreshSystemUsage(true), 0); }} />
+        ) : (
+          <Row p={p} icon="analytics-outline" title="Turn on Usage access" subtitle="Lets Most used know your favourite apps from day one. In the list, pick Orbit and switch it on." onPress={() => openUsageAccess()} right={<Ionicons name="chevron-forward" size={20} color={p.textDim} />} />
+        )
+      ) : null}
+      <Text style={{ color: p.textDim, fontSize: 12, marginTop: 4 }}>
+        {mostUsed.length ? `Right now: ${mostUsed.slice(0, 5).map((a) => labelOf(a)).join(', ')}` : 'Open a few apps from Orbit and they show up here.'}
+      </Text>
 
       <SectionTitle p={p}>Appearance</SectionTitle>
       <Chips p={p} value={s.theme} onChange={(theme) => set({ theme })} options={[{ value: 'system', label: 'System', icon: 'phone-portrait-outline' }, { value: 'light', label: 'Light', icon: 'sunny-outline' }, { value: 'dark', label: 'Dark', icon: 'moon-outline' }]} />
@@ -241,7 +264,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       />
 
       <SectionTitle p={p}>About</SectionTitle>
-      <Row p={p} icon="planet-outline" title="Orbit launcher 0.1.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
+      <Row p={p} icon="planet-outline" title="Orbit launcher 0.3.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
     </Sheet>
   );
 }

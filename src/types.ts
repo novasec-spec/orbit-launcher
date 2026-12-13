@@ -61,8 +61,11 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 /** Look of the launcher. 'liquid' is the glassy, rounded style; 'classic' is the original M1 look. */
 export type LookStyle = 'liquid' | 'classic';
 
+/** Scenic picture wallpapers added in 0.3, rendered by tools/wallpapers. */
+export type SceneId = 'aurora-lake' | 'savanna' | 'peaks' | 'lagoon' | 'dunes' | 'pines' | 'nebula' | 'liquid';
+
 /** 'system' shows the phone's own wallpaper. The others are drawn by Orbit, which lets glass blur them. */
-export type WallpaperId = 'system' | 'aurora' | 'sunset' | 'ocean' | 'graphite' | 'blossom' | 'forest';
+export type WallpaperId = 'system' | 'aurora' | 'sunset' | 'ocean' | 'graphite' | 'blossom' | 'forest' | SceneId;
 
 export type Settings = {
   theme: ThemeMode;
@@ -95,7 +98,19 @@ export type Settings = {
   controlCentre: boolean;
   /** Clock and battery widgets on the first home page (Liquid look). */
   showWidgets: boolean;
+  // Added in 0.3. Older saves get these from the defaults.
+  /** The wallpaper slides a little as you swipe between home pages. */
+  parallax: boolean;
+  /** "Most used" row on page one, filled from how often apps are opened. */
+  showMostUsed: boolean;
+  /** Put often used apps on the home pages by themselves (once each). */
+  autoAddMostUsed: boolean;
+  /** Also count Android's own app usage (needs Usage access). */
+  useSystemUsage: boolean;
 };
+
+/** Android's usage stats for one package (0.3). */
+export type SystemUsage = { foregroundMs: number; lastUsed: number };
 
 export type Usage = {
   count: number;
@@ -128,4 +143,6 @@ export type LauncherState = {
   searchHistory: string[];
   focus: FocusSession;
   onboarded: boolean;
+  /** 0.3: apps Orbit already put on home by itself, so a removed one stays removed. */
+  autoAdded: string[];
 };

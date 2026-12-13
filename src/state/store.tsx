@@ -2,9 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import * as LocalAuthentication from 'expo-local-authentication';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Alert } from 'react-native';
-import { loadApps, native, onPackagesChanged } from '../lib/native';
-import type { AppEntry, LauncherState, Mode } from '../types';
+import { Alert, AppState } from 'react-native';
+import { rankMostUsed } from '../lib/mostUsed';
+import { hasUsageAccess, loadApps, loadSystemUsage, native, onPackagesChanged } from '../lib/native';
+import type { AppEntry, LauncherState, Mode, SystemUsage } from '../types';
 import { guessSeed, initialState, migrate } from './defaults';
 import { Action, reducer } from './reducer';
 
@@ -29,7 +30,15 @@ type Store = {
   tap: (kind?: 'light' | 'medium' | 'select') => void;
   refreshApps: () => Promise<void>;
   authenticate: (reason: string) => Promise<boolean>;
+  /** 0.3: visible apps you use most, best first (excludes the dock). */
+  mostUsed: AppEntry[];
+  /** 0.3: whether Android's Usage access is on for Orbit. */
+  usageAccess: boolean;
+  /** 0.3: re-read Usage access and Android's app usage. */
+  refreshSystemUsage: (force?: boolean) => Promise<void>;
 };
+
+const ORBIT_PKG = 'com.novasec.orbit';
 
 const Ctx = createContext<Store | null>(null);
 
@@ -45,6 +54,9 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
   const [apps, setApps] = useState<AppEntry[]>([]);
   const [mindfulPending, setMindful] = useState<AppEntry | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [systemUsage, setSystemUsage] = useState<Record<string, SystemUsage> | null>(null);
+  const [usageAccess, setUsageAccess] = useState(false);
+  const usageLoadedAt = useRef(0);
 
   const refreshApps = useCallback(async () => {
     try {
@@ -138,6 +150,37 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(t);
   }, [state.focus, state.settings.autoModes, state.modes, state.activeMode, state.settings.haptics]);
 
+  // 0.3: Android's own app usage for "Most used". Re-read when Orbit comes
+  // back to the front (for example after turning on Usage access).
+  const useSystem = state.settings.useSystemUsage;
+  const refreshSystemUsage = useCallback(
+    async (force = false) => {
+      const access = hasUsageAccess();
+      setUsageAccess(access);
+      if (!access || !useSystem) {
+        setSystemUsage(null);
+        return;
+      }
+      if (!force && Date.now() - usageLoadedAt.current < 5 * 60 * 1000) return;
+      try {
+        setSystemUsage(await loadSystemUsage(7));
+        usageLoadedAt.current = Date.now();
+      } catch (e) {
+        console.warn('usage stats failed', e);
+      }
+    },
+    [useSystem]
+  );
+
+  useEffect(() => {
+    if (!ready) return;
+    refreshSystemUsage(true);
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') refreshSystemUsage(false);
+    });
+    return () => sub.remove();
+  }, [ready, refreshSystemUsage]);
+
   const appMap = useMemo(() => new Map(apps.map((a) => [a.key, a])), [apps]);
   const mode = useMemo(() => state.modes.find((m) => m.id === state.activeMode) ?? state.modes[0], [state.modes, state.activeMode]);
 
@@ -153,6 +196,32 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
   );
 
   const visibleApps = useMemo(() => apps.filter((a) => isVisible(a.key)), [apps, isVisible]);
+
+  // 0.3: most used apps, from Orbit's own counts plus Android's usage.
+  const ranked = useMemo(
+    () => rankMostUsed(visibleApps.filter((a) => a.pkg !== ORBIT_PKG), state.usage, systemUsage),
+    [visibleApps, state.usage, systemUsage]
+  );
+  const mostUsed = useMemo(() => {
+    const dock = new Set(mode.dock);
+    return ranked.filter((r) => !dock.has(r.app.key)).slice(0, 12).map((r) => r.app);
+  }, [ranked, mode.dock]);
+
+  // 0.3: put often used apps on the home pages by themselves. Each app is
+  // added once, so one you take off stays off.
+  useEffect(() => {
+    if (!ready || !apps.length || !state.settings.autoAddMostUsed) return;
+    if (!state.home.length && !mode.dock.length) return; // wait for the first-run layout
+    const placed = new Set<string>(mode.dock);
+    state.home.forEach((h) => h.type === 'app' && placed.add(h.ref));
+    Object.values(state.folders).forEach((f) => f.apps.forEach((k) => placed.add(k)));
+    const keys = ranked
+      .slice(0, 8)
+      .filter((r) => r.strong && !placed.has(r.app.key) && !state.autoAdded.includes(r.app.key))
+      .slice(0, 4)
+      .map((r) => r.app.key);
+    if (keys.length) dispatch({ type: 'AUTO_ADD_HOME', keys });
+  }, [ready, apps.length, ranked, state.settings.autoAddMostUsed, state.home, state.folders, state.autoAdded, mode.dock]);
   const labelOf = useCallback((a: AppEntry) => state.renamed[a.key] ?? a.label, [state.renamed]);
 
   const tap = useCallback(
@@ -217,6 +286,9 @@ export function LauncherProvider({ children }: { children: React.ReactNode }) {
     tap,
     refreshApps,
     authenticate,
+    mostUsed,
+    usageAccess,
+    refreshSystemUsage,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

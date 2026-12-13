@@ -23,3 +23,6 @@ export type LauncherAppsModuleEvents = {
   onPackagesChanged: (e: PackagesChangedEvent) => void;
   onHomePressed: (e: HomePressedEvent) => void;
 };
+
+/** Foreground time per app from Android's usage stats (0.3). */
+export type NativeUsage = { pkg: string; foregroundMs: number; lastUsed: number };

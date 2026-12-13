@@ -1,16 +1,45 @@
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { createContext, useContext, useRef } from 'react';
-import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Animated, StyleProp, StyleSheet, useWindowDimensions, View, ViewStyle } from 'react-native';
 import type { ComponentRef, RefObject } from 'react';
 import type { Settings } from '../types';
-import { wallpaperDef } from './wallpapers';
+import { PARALLAX_EXTRA, sceneDef, wallpaperDef } from './wallpapers';
+
+/**
+ * 0.3: the home pager writes its scroll position here, and scenic
+ * wallpapers slide a little with it (the page-swipe parallax).
+ */
+export const wallpaperScroll = new Animated.Value(0);
 
 type GlassCtx = { target: RefObject<ComponentRef<typeof View> | null> | null; blur: boolean; strength: number };
 const Ctx = createContext<GlassCtx>({ target: null, blur: false, strength: 0.7 });
 
-/** Orbit's own wallpaper, drawn as layered gradients. */
-export function Wallpaper({ id }: { id: Settings['wallpaper'] }) {
+/** A scenic picture wallpaper that slides as you swipe between home pages. */
+function SceneWallpaper({ id, parallax }: { id: Settings['wallpaper']; parallax: boolean }) {
+  const scene = sceneDef(id);
+  const { width, height } = useWindowDimensions();
+  if (!scene) return null;
+  const extra = Math.round(width * PARALLAX_EXTRA);
+  // Fully slid after four pages; later pages keep the last position.
+  const translateX = parallax
+    ? wallpaperScroll.interpolate({ inputRange: [0, width * 4], outputRange: [0, -extra], extrapolate: 'clamp' })
+    : -extra / 2;
+  return (
+    <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} pointerEvents="none">
+      <Animated.Image
+        source={scene.image}
+        resizeMode="cover"
+        fadeDuration={0}
+        style={{ position: 'absolute', top: 0, left: 0, width: width + extra, height: Math.max(height, 1), transform: [{ translateX }] }}
+      />
+    </View>
+  );
+}
+
+/** Orbit's own wallpaper: a scenic picture (0.3) or layered gradients (0.2). */
+export function Wallpaper({ id, parallax = false }: { id: Settings['wallpaper']; parallax?: boolean }) {
+  if (sceneDef(id)) return <SceneWallpaper id={id} parallax={parallax} />;
   const def = wallpaperDef(id);
   if (!def) return null;
   return (
@@ -36,7 +65,7 @@ export function GlassStage({ settings, children }: { settings: Settings; childre
     <Ctx.Provider value={{ target: blur ? target : null, blur, strength: settings.glass }}>
       {own ? (
         <BlurTargetView ref={target} style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Wallpaper id={settings.wallpaper} />
+          <Wallpaper id={settings.wallpaper} parallax={settings.parallax} />
         </BlurTargetView>
       ) : null}
       {children}
