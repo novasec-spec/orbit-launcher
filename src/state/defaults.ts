@@ -44,6 +44,9 @@ export const DEFAULT_SETTINGS: Settings = {
   drawerBackground: 'blur',
   showTodayView: true,
   showAppLibrary: true,
+  todayWidgets: ['suggestions', 'smalls', 'quick', 'opens', 'modefocus', 'notes'],
+  pageOneWidgets: 'calendar-battery',
+  reduceMotion: false,
 };
 
 export const DEFAULT_MODES: Mode[] = [

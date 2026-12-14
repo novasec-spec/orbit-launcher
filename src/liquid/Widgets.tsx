@@ -100,7 +100,7 @@ export function LiquidWidgets({ onModePress, onFocusPress }: { onModePress: () =
 export function LiquidNotes({ notes, onPress }: { notes: Note[]; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={{ marginHorizontal: 22, marginTop: 14 }} accessibilityLabel="Notes">
-      <Glass radius={22} plain style={{ padding: 14 }}>
+      <Glass radius={22} lite style={{ padding: 14 }}>
         <View style={[styles.inline, { marginBottom: 6 }]}>
           <Ionicons name="create" size={15} color="#FFD60A" />
           <Text style={[styles.notesTitle, shadow]}>Notes</Text>
@@ -161,45 +161,179 @@ export function smallWidgetSide(width: number) {
   return Math.min(176, (width - 24 * 2 - 20) / 2);
 }
 
-/**
- * 0.6: two iOS style small widgets for the top of page one: a calendar day
- * (weekday in red over a big date) and a battery ring. Each takes two rows.
- */
-export function IOSWidgets() {
-  const { state, tap } = useStore();
-  const { width } = useWindowDimensions();
+/** 0.7: small calendar day widget (weekday in red over a big date). */
+export function CalendarSmall({ side, lite }: { side: number; lite?: boolean }) {
+  const { tap } = useStore();
   const now = useNow(60_000);
-  const level = Battery.useBatteryLevel();
-  const charging = Battery.useBatteryState() === Battery.BatteryState.CHARGING;
-  const pct = level >= 0 ? Math.round(level * 100) : null;
-  const side = smallWidgetSide(width);
-  const low = pct !== null && pct <= 20 && !charging;
-  const ring = low ? '#FF453A' : charging ? '#30D158' : '#fff';
   const weekday = now.toLocaleDateString([], { weekday: 'long' }).toUpperCase();
   const month = now.toLocaleDateString([], { month: 'long' });
   return (
+    <Pressable onPress={() => { tap(); native.calendar(); }} accessibilityLabel="Open calendar">
+      <Glass radius={24} lite={lite} thick style={[styles.iosSmall, { width: side, height: side }]}>
+        <Text style={styles.iosWeekday}>{weekday}</Text>
+        <Text style={styles.iosDate}>{now.getDate()}</Text>
+        <Text style={[styles.iosSub, { marginTop: 'auto' }]}>{month}</Text>
+      </Glass>
+    </Pressable>
+  );
+}
+
+/** 0.7: small battery widget with a coloured ring. */
+export function BatterySmall({ side, lite }: { side: number; lite?: boolean }) {
+  const { state, tap } = useStore();
+  const level = Battery.useBatteryLevel();
+  const charging = Battery.useBatteryState() === Battery.BatteryState.CHARGING;
+  const pct = level >= 0 ? Math.round(level * 100) : null;
+  const low = pct !== null && pct <= 20 && !charging;
+  const ring = low ? '#FF453A' : charging ? '#30D158' : '#fff';
+  return (
+    <Pressable onPress={() => { tap(); native.systemSettings('android.intent.action.POWER_USAGE_SUMMARY'); }} accessibilityLabel="Battery">
+      <Glass radius={24} lite={lite} tone="dark" style={[styles.iosSmall, { width: side, height: side, alignItems: 'center', justifyContent: 'center' }]}>
+        {state.settings.showBattery !== false && pct !== null ? (
+          <>
+            <View style={[styles.ring, { width: side * 0.52, height: side * 0.52, borderRadius: side * 0.26, borderColor: ring }]}>
+              <Ionicons name={charging ? 'flash' : 'phone-portrait-outline'} size={side * 0.18} color="#fff" />
+            </View>
+            <Text style={[styles.iosBig, { marginTop: 10 }]}>{pct}%</Text>
+          </>
+        ) : (
+          <Ionicons name="battery-half-outline" size={40} color="#fff" />
+        )}
+      </Glass>
+    </Pressable>
+  );
+}
+
+/** 0.7: small analog clock widget. The hands are plain views turned by the time. */
+export function AnalogClockSmall({ side, lite }: { side: number; lite?: boolean }) {
+  const { tap } = useStore();
+  const now = useNow(1000);
+  const face = side - 24;
+  const h = (now.getHours() % 12) + now.getMinutes() / 60;
+  const m = now.getMinutes() + now.getSeconds() / 60;
+  const sec = now.getSeconds();
+  const hand = (len: number, w: number, deg: number, color: string) => (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${deg}deg` }] }]}>
+      <View style={{ width: w, height: len, borderRadius: w / 2, backgroundColor: color, transform: [{ translateY: -len / 2 }] }} />
+    </View>
+  );
+  return (
+    <Pressable onPress={() => { tap(); native.clock(); }} accessibilityLabel="Open clock">
+      <Glass radius={24} lite={lite} tone="dark" style={[styles.iosSmall, { width: side, height: side, padding: 12 }]}>
+        <View style={{ width: face, height: face, borderRadius: face / 2, backgroundColor: 'rgba(255,255,255,0.94)' }}>
+          {Array.from({ length: 12 }, (_, i) => (
+            <View key={i} pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', transform: [{ rotate: `${i * 30}deg` }] }]}>
+              <View style={{ width: i % 3 === 0 ? 3 : 1.5, height: i % 3 === 0 ? 9 : 6, marginTop: 5, backgroundColor: i % 3 === 0 ? '#1C1C1E' : '#8E8E93', borderRadius: 1 }} />
+            </View>
+          ))}
+          {hand(face * 0.26, 4, h * 30, '#1C1C1E')}
+          {hand(face * 0.38, 3, m * 6, '#1C1C1E')}
+          {hand(face * 0.42, 1.5, sec * 6, '#FF9F0A')}
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#FF9F0A', borderWidth: 1.5, borderColor: '#1C1C1E' }} />
+          </View>
+        </View>
+      </Glass>
+    </Pressable>
+  );
+}
+
+/**
+ * 0.6: two iOS style small widgets for the top of page one. Each takes two rows.
+ * 0.7: you pick the pair in Settings, and they skip the live blur so swiping stays smooth.
+ */
+export function IOSWidgets() {
+  const { state } = useStore();
+  const { width } = useWindowDimensions();
+  const side = smallWidgetSide(width);
+  const pair = state.settings.pageOneWidgets ?? 'calendar-battery';
+  return (
     <View style={[styles.row, { paddingHorizontal: 24, marginTop: 14 }]}>
-      <Pressable onPress={() => { tap(); native.calendar(); }} accessibilityLabel="Open calendar">
-        <Glass radius={24} plain tone="light" thick style={[styles.iosSmall, { width: side, height: side }]}>
-          <Text style={styles.iosWeekday}>{weekday}</Text>
-          <Text style={styles.iosDate}>{now.getDate()}</Text>
-          <Text style={[styles.iosSub, { marginTop: 'auto' }]}>{month}</Text>
-        </Glass>
-      </Pressable>
-      <Pressable onPress={() => { tap(); native.systemSettings('android.intent.action.POWER_USAGE_SUMMARY'); }} accessibilityLabel="Battery">
-        <Glass radius={24} plain tone="dark" style={[styles.iosSmall, { width: side, height: side, alignItems: 'center', justifyContent: 'center' }]}>
-          {state.settings.showBattery !== false && pct !== null ? (
-            <>
-              <View style={[styles.ring, { width: side * 0.52, height: side * 0.52, borderRadius: side * 0.26, borderColor: ring }]}>
-                <Ionicons name={charging ? 'flash' : 'phone-portrait-outline'} size={side * 0.18} color="#fff" />
+      {pair === 'clock-battery' ? <AnalogClockSmall side={side} lite /> : <CalendarSmall side={side} lite />}
+      {pair === 'calendar-clock' ? <AnalogClockSmall side={side} lite /> : <BatterySmall side={side} lite />}
+    </View>
+  );
+}
+
+/** 0.7: a row of two small widgets for the Today view: clock and battery. */
+export function TodaySmalls() {
+  const { width } = useWindowDimensions();
+  const side = Math.min(176, (width - 20 * 2 - 16) / 2);
+  return (
+    <View style={[styles.row, { paddingHorizontal: 20, marginTop: 14 }]}>
+      <AnalogClockSmall side={side} lite />
+      <BatterySmall side={side} lite />
+    </View>
+  );
+}
+
+/** 0.7: how many times you opened each app from Orbit today, top four with bars. */
+export function OpensTodayWidget() {
+  const { state, appMap, labelOf, launch } = useStore();
+  const today = new Date().toISOString().slice(0, 10);
+  const rows = Object.entries(state.usage)
+    .filter(([, u]) => u.day === today && u.today > 0)
+    .map(([key, u]) => ({ app: appMap.get(key), n: u.today }))
+    .filter((r): r is { app: AppEntry; n: number } => !!r.app)
+    .sort((a, b) => b.n - a.n);
+  const total = rows.reduce((sum, r) => sum + r.n, 0);
+  const top = rows.slice(0, 4);
+  const max = top[0]?.n ?? 1;
+  return (
+    <View style={{ marginHorizontal: 20, marginTop: 14 }}>
+      <Glass radius={24} lite style={{ padding: 14 }}>
+        <View style={[styles.inline, { justifyContent: 'space-between' }]}>
+          <Text style={styles.iosHeader}>OPENED TODAY</Text>
+          <Text style={[styles.iosHeader, { color: '#fff' }]}>{total} {total === 1 ? 'open' : 'opens'}</Text>
+        </View>
+        {top.length === 0 ? (
+          <Text style={[styles.iosSub, { marginTop: 8 }]}>Apps you open from Orbit today show up here.</Text>
+        ) : (
+          top.map((r, i) => (
+            <Pressable key={r.app.key} onPress={() => launch(r.app)} style={[styles.inline, { marginTop: 8 }]} accessibilityLabel={`Open ${labelOf(r.app)}`}>
+              <Text style={[styles.small, { width: 96 }]} numberOfLines={1}>{labelOf(r.app)}</Text>
+              <View style={styles.barTrack}>
+                <View style={[styles.barFill, { width: `${Math.max(6, (r.n / max) * 100)}%`, backgroundColor: BAR_COLOURS[i % BAR_COLOURS.length] }]} />
               </View>
-              <Text style={[styles.iosBig, { marginTop: 10 }]}>{pct}%</Text>
-            </>
-          ) : (
-            <Ionicons name="battery-half-outline" size={40} color="#fff" />
-          )}
-        </Glass>
-      </Pressable>
+              <Text style={[styles.small, { width: 28, textAlign: 'right', fontVariant: ['tabular-nums'] }]}>{r.n}</Text>
+            </Pressable>
+          ))
+        )}
+      </Glass>
+    </View>
+  );
+}
+const BAR_COLOURS = ['#0A84FF', '#30D158', '#FF9F0A', '#BF5AF2'];
+
+/** 0.7: round shortcut buttons: torch, Wi-Fi, Bluetooth, a 5 minute timer and a new note. */
+export function QuickActionsWidget({ onNotes }: { onNotes: () => void }) {
+  const { tap } = useStore();
+  const [torch, setTorch] = useState(false);
+  const run = (fn: () => unknown) => () => {
+    tap('select');
+    fn();
+  };
+  const items: Array<{ icon: React.ComponentProps<typeof Ionicons>['name']; label: string; color: string; on?: boolean; run: () => void }> = [
+    { icon: torch ? 'flashlight' : 'flashlight-outline', label: 'Torch', color: '#FF9F0A', on: torch, run: run(() => { native.torch(); setTorch((v) => !v); }) },
+    { icon: 'wifi', label: 'Wi-Fi', color: '#0A84FF', run: run(() => native.panel('android.settings.panel.action.WIFI', 'android.settings.WIFI_SETTINGS')) },
+    { icon: 'bluetooth', label: 'Bluetooth', color: '#0A84FF', run: run(() => native.systemSettings('android.settings.BLUETOOTH_SETTINGS')) },
+    { icon: 'timer-outline', label: '5 min', color: '#FF9F0A', run: run(() => native.timer(300, null)) },
+    { icon: 'create-outline', label: 'Note', color: '#FFD60A', run: run(onNotes) },
+  ];
+  return (
+    <View style={{ marginHorizontal: 20, marginTop: 14 }}>
+      <Glass radius={24} lite style={{ paddingVertical: 12, paddingHorizontal: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
+          {items.map((it) => (
+            <Pressable key={it.label} onPress={it.run} style={{ alignItems: 'center', width: 60 }} accessibilityLabel={it.label}>
+              <View style={[styles.quick, { backgroundColor: it.on ? it.color : 'rgba(255,255,255,0.16)' }]}>
+                <Ionicons name={it.icon} size={22} color={it.on ? '#000' : '#fff'} />
+              </View>
+              <Text style={[styles.iosSub, { fontSize: 11, marginTop: 5 }]} numberOfLines={1}>{it.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Glass>
     </View>
   );
 }
@@ -213,7 +347,7 @@ export function TodaySuggestions({ onLongPress }: { onLongPress: (app: AppEntry)
   const inner = width - 20 * 2 - 12;
   return (
     <View style={{ marginHorizontal: 20, marginTop: 14 }}>
-      <Glass radius={24} plain style={{ paddingTop: 12, paddingBottom: 6, paddingHorizontal: 6 }}>
+      <Glass radius={24} lite style={{ paddingTop: 12, paddingBottom: 6, paddingHorizontal: 6 }}>
         <Text style={[styles.iosHeader, { paddingHorizontal: 10, marginBottom: 6 }]}>SUGGESTIONS</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {apps.map((a) => (
@@ -249,7 +383,7 @@ export function ModeFocusWidget({ onModePress, onFocusPress }: { onModePress: ()
   }
   return (
     <View style={{ marginHorizontal: 20, marginTop: 14 }}>
-      <Glass radius={24} plain style={{ padding: 14, gap: 12 }}>
+      <Glass radius={24} lite style={{ padding: 14, gap: 12 }}>
         <Pressable onPress={onModePress} style={styles.modeRow} accessibilityLabel="Switch mode">
           <View style={[styles.modeDot, { backgroundColor: mode.accent }]}>
             <Ionicons name={mode.icon} size={14} color="#fff" />
@@ -277,6 +411,9 @@ const styles = StyleSheet.create({
   iosSub: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '500' },
   iosBig: { color: '#fff', fontSize: 20, fontWeight: '600' },
   iosHeader: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: '600', letterSpacing: 0.4 },
+  barTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden' },
+  barFill: { height: 8, borderRadius: 4 },
+  quick: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   ring: { borderWidth: 6, alignItems: 'center', justifyContent: 'center' },
   hair: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.25)', marginLeft: 34 },
   mostTitle: { color: '#fff', fontWeight: '700', fontSize: 13 },

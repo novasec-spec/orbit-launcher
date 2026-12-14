@@ -5,6 +5,7 @@ import { AppIcon } from '../components/AppIcon';
 import { useStore } from '../state/store';
 import type { AppEntry } from '../types';
 import { Glass } from './Glass';
+import { openWith } from './motion';
 
 /**
  * A folder that opens in place as a big glass card, with the apps in a 3 column grid.
@@ -19,7 +20,7 @@ export function LiquidFolder({ id, group, onClose, onManage, onAppLongPress }: {
 
   useEffect(() => {
     anim.setValue(0);
-    if (folder) Animated.spring(anim, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 4 }).start();
+    if (folder) openWith(anim, !!state.settings.reduceMotion, 'folder').start();
   }, [id, group]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!folder) return null;
@@ -44,7 +45,7 @@ export function LiquidFolder({ id, group, onClose, onManage, onAppLongPress }: {
           ) : null}
         </View>
         <Glass radius={38} plain style={{ width: cardW, padding: 12 }}>
-          <ScrollView style={{ maxHeight: height * 0.6 }} contentContainerStyle={styles.grid}>
+          <ScrollView style={{ maxHeight: height * 0.6 }} contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false} overScrollMode="never">
             {apps.map((a) => (
               <AppIcon
                 key={a.key}

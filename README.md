@@ -2,6 +2,15 @@
 
 Your own Android home screen, built with Expo SDK 58, React Native 0.88 and TypeScript. Ionicons everywhere, no emoji in the UI. The full feature spec lives in the "Orbit Launcher spec" Claude Doc.
 
+## New in 0.7: smoother scrolling and more widgets
+
+- **Faster swipes:** home pages stop on the next page with a quicker flick, and the page dots follow your finger on the native side, so the home pages no longer redraw at the end of every swipe.
+- **Lighter widgets:** widgets and cards inside pages and lists use a tinted glass with no live blur, which keeps the Today view, App Library and page one smooth. The dock, Search pill and folders keep the real blur.
+- **App Library:** drawn as a list that only keeps the rows on screen, with a new Recently Opened group.
+- **New widgets:** an analog clock, Opened today (how often you opened each app from Orbit today), and Quick actions (torch, Wi-Fi, Bluetooth, a 5 minute timer and a new note).
+- **Choose your widgets:** Settings > Look picks the two widgets on page one (calendar, clock or battery) and which Today view widgets show, in what order.
+- **Snappier menus and folders:** faster springs, and a Reduce motion switch that swaps them for a short fade.
+
 ## New in 0.6: an iOS style look, now the only look
 
 iOS is used as a style reference only: no Apple icons, wallpapers or artwork are included.

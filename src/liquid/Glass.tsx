@@ -88,12 +88,20 @@ type GlassProps = {
   pointerEvents?: 'auto' | 'none' | 'box-none' | 'box-only';
   /** 0.6: iOS style material: blur and tint only, no sheen or bright rim. */
   plain?: boolean;
+  /**
+   * 0.7: tint only, no live blur. Used for panels inside lists and pages
+   * that scroll, since blurring every frame is what made scrolling heavy.
+   */
+  lite?: boolean;
 };
 
 /** A rounded glass panel: blur (when possible), tint, a light sheen on top and a bright rim. */
 // 0.6: plain (iOS material) is now the default everywhere; pass plain={false} for the 0.2 to 0.5 sheen.
-export function Glass({ radius = 28, style, children, tone = 'light', thick, pointerEvents, plain = true }: GlassProps) {
-  const { target, blur, strength } = useGlass();
+export function Glass({ radius = 28, style, children, tone = 'light', thick, pointerEvents, plain = true, lite }: GlassProps) {
+  const g = useGlass();
+  const blur = g.blur && !lite;
+  const target = blur ? g.target : null;
+  const strength = g.strength;
   const k = Math.max(0.2, Math.min(1, strength));
   const tint = tone === 'dark' ? `rgba(12,14,22,${(thick ? 0.5 : 0.28) + (blur ? 0 : 0.12)})` : `rgba(255,255,255,${(thick ? 0.2 : 0.12) + (blur ? 0 : 0.06)})`;
   return (

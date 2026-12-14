@@ -53,7 +53,7 @@ export function groupOf(app: AppEntry): string {
 }
 
 /** Suggestions and Recently Added first, then the groups, biggest first, Utilities last. */
-export function buildLibrary(apps: AppEntry[], suggestions: AppEntry[]): LibraryGroup[] {
+export function buildLibrary(apps: AppEntry[], suggestions: AppEntry[], recentlyOpened: AppEntry[] = []): LibraryGroup[] {
   const sorted = [...apps].sort((a, b) => a.label.localeCompare(b.label));
   const by = new Map<string, AppEntry[]>();
   for (const a of sorted) {
@@ -65,6 +65,8 @@ export function buildLibrary(apps: AppEntry[], suggestions: AppEntry[]): Library
   if (suggestions.length) out.push({ id: 'suggestions', name: 'Suggestions', apps: suggestions.slice(0, 8) });
   const recent = apps.filter((a) => a.installedAt > 0).sort((a, b) => b.installedAt - a.installedAt).slice(0, 8);
   if (recent.length >= 4) out.push({ id: 'recent', name: 'Recently Added', apps: recent });
+  // 0.7: the apps you opened last, newest first.
+  if (recentlyOpened.length >= 4) out.push({ id: 'opened', name: 'Recently Opened', apps: recentlyOpened.slice(0, 8) });
   const groups = [...by.entries()]
     .filter(([g]) => g !== 'utilities')
     .sort((a, b) => b[1].length - a[1].length)

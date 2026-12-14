@@ -123,7 +123,20 @@ export type Settings = {
   showTodayView: boolean;
   /** An App Library page after the last home page, with apps sorted into groups. */
   showAppLibrary: boolean;
+  // Added in 0.7. Older saves get these from the defaults.
+  /** Widgets on the Today view, top to bottom. */
+  todayWidgets: TodayWidget[];
+  /** The two small widgets at the top of page one. */
+  pageOneWidgets: PageOneWidgets;
+  /** Quicker, simpler animations (no bounce). */
+  reduceMotion: boolean;
 };
+
+/** 0.7: widgets you can show on the Today view. */
+export type TodayWidget = 'suggestions' | 'smalls' | 'opens' | 'quick' | 'modefocus' | 'notes';
+
+/** 0.7: which pair of small widgets sits at the top of page one. */
+export type PageOneWidgets = 'calendar-battery' | 'clock-battery' | 'calendar-clock';
 
 /** 0.5: what sits behind the app drawer. */
 export type DrawerBackground = 'blur' | 'solid' | 'glass';

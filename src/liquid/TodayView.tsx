@@ -5,7 +5,8 @@ import { native } from '../lib/native';
 import { useStore } from '../state/store';
 import type { AppEntry } from '../types';
 import { Glass } from './Glass';
-import { LiquidNotes, ModeFocusWidget, TodaySuggestions } from './Widgets';
+import type { TodayWidget } from '../types';
+import { LiquidNotes, ModeFocusWidget, OpensTodayWidget, QuickActionsWidget, TodaySmalls, TodaySuggestions } from './Widgets';
 
 const shadow = { textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 } as const;
 
@@ -42,29 +43,45 @@ export function TodayView({
     <View style={StyleSheet.absoluteFill}>
       {/* The wallpaper dims a little here, as on iOS. */}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.22)' }]} pointerEvents="none" />
-      <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + 24 }} showsVerticalScrollIndicator={false} overScrollMode="never">
+      <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + 24 }} showsVerticalScrollIndicator={false} overScrollMode="never" removeClippedSubviews scrollEventThrottle={16} decelerationRate="normal">
         <Pressable onPress={() => { tap(); native.clock(); }} style={styles.clock} accessibilityLabel="Open clock">
           <Text style={[styles.date, shadow]}>{date}</Text>
           <Text style={[styles.time, shadow]}>{time}</Text>
         </Pressable>
         <Pressable onPress={() => { tap(); onSearch(); }} style={{ marginHorizontal: 20, marginTop: 8 }} accessibilityLabel="Search">
-          <Glass radius={12} plain style={styles.search}>
+          <Glass radius={12} lite style={styles.search}>
             <Ionicons name="search" size={17} color="rgba(255,255,255,0.75)" />
             <Text style={styles.searchText}>Search</Text>
           </Glass>
         </Pressable>
-        {state.settings.showMostUsed ? <TodaySuggestions onLongPress={onAppLongPress} /> : null}
-        <ModeFocusWidget onModePress={onModes} onFocusPress={onFocus} />
-        {notes.length > 0 ? (
-          <LiquidNotes notes={notes} onPress={onNotes} />
-        ) : (
-          <Pressable onPress={onNotes} style={{ marginHorizontal: 20, marginTop: 14 }} accessibilityLabel="Notes">
-            <Glass radius={22} plain style={[styles.search, { paddingVertical: 14 }]}>
-              <Ionicons name="create" size={16} color="#FFD60A" />
-              <Text style={[styles.searchText, { color: '#fff' }]}>Add a note</Text>
-            </Glass>
-          </Pressable>
-        )}
+        {/* 0.7: the widgets show in the order chosen in Settings. */}
+        {(state.settings.todayWidgets ?? []).map((w: TodayWidget) => {
+          switch (w) {
+            case 'suggestions':
+              return state.settings.showMostUsed ? <TodaySuggestions key={w} onLongPress={onAppLongPress} /> : null;
+            case 'smalls':
+              return <TodaySmalls key={w} />;
+            case 'opens':
+              return <OpensTodayWidget key={w} />;
+            case 'quick':
+              return <QuickActionsWidget key={w} onNotes={onNotes} />;
+            case 'modefocus':
+              return <ModeFocusWidget key={w} onModePress={onModes} onFocusPress={onFocus} />;
+            case 'notes':
+              return notes.length > 0 ? (
+                <LiquidNotes key={w} notes={notes} onPress={onNotes} />
+              ) : (
+                <Pressable key={w} onPress={onNotes} style={{ marginHorizontal: 20, marginTop: 14 }} accessibilityLabel="Notes">
+                  <Glass radius={22} lite style={[styles.search, { paddingVertical: 14 }]}>
+                    <Ionicons name="create" size={16} color="#FFD60A" />
+                    <Text style={[styles.searchText, { color: '#fff' }]}>Add a note</Text>
+                  </Glass>
+                </Pressable>
+              );
+            default:
+              return null;
+          }
+        })}
       </ScrollView>
     </View>
   );

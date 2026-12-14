@@ -6,6 +6,7 @@ import { getShortcuts, native, Shortcut, startShortcut } from '../lib/native';
 import { useStore } from '../state/store';
 import type { AppEntry, IconName } from '../types';
 import { Glass } from './Glass';
+import { openWith } from './motion';
 
 export type MenuTarget = { app: AppEntry; homeId?: string } | null;
 
@@ -26,7 +27,7 @@ export function ContextMenu({ target, onClose, onMore, onEditHome }: { target: M
     setShortcuts([]);
     anim.setValue(0);
     if (!target) return;
-    Animated.spring(anim, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: 6 }).start();
+    openWith(anim, !!state.settings.reduceMotion, 'menu').start();
     let alive = true;
     getShortcuts(target.app.pkg).then((list) => alive && setShortcuts(list.slice(0, 4)));
     return () => {

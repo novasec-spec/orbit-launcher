@@ -120,6 +120,71 @@ function DragCell({
   );
 }
 
+type PillHandle = { swipeStart: () => void; swipeEnd: () => void };
+
+/**
+ * 0.7: the Search pill, or page dots while you swipe. It keeps its own state, and
+ * each dot's brightness follows the swipe on the native side, so swiping between
+ * pages never re-renders the home pages themselves.
+ */
+const PillSlot = React.memo(
+  forwardRef<PillHandle, {
+    width: number;
+    offset: number;
+    pageCount: number;
+    today: boolean;
+    library: boolean;
+    libraryIndex: number;
+    showSearch: boolean;
+    onSearch: () => void;
+  }>(function PillSlot({ width, offset, pageCount, today, library, libraryIndex, showSearch, onSearch }, ref) {
+    const [swiping, setSwiping] = useState(false);
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useImperativeHandle(ref, () => ({
+      swipeStart: () => {
+        if (timer.current) clearTimeout(timer.current);
+        setSwiping(true);
+      },
+      swipeEnd: () => {
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => setSwiping(false), 900);
+      },
+    }));
+    useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+    const lit = (i: number, dim: number) =>
+      wallpaperScroll.interpolate({ inputRange: [(i - 1) * width, i * width, (i + 1) * width], outputRange: [dim, 1, dim], extrapolate: 'clamp' });
+    const showDots = (swiping || !showSearch) && (pageCount > 1 || today || library);
+    return (
+      <View style={styles.pillSlot}>
+        {showDots ? (
+          <Glass radius={12} plain style={styles.liquidDots}>
+            {today ? (
+              <Animated.View style={{ opacity: lit(0, 0.45) }}>
+                <Ionicons name="search" size={9} color="#fff" />
+              </Animated.View>
+            ) : null}
+            {Array.from({ length: pageCount }, (_, i) => (
+              <Animated.View key={i} style={[styles.liquidDot, { opacity: lit(i + offset, 0.4) }]} />
+            ))}
+            {library ? (
+              <Animated.View style={{ opacity: lit(libraryIndex, 0.45) }}>
+                <Ionicons name="grid" size={9} color="#fff" />
+              </Animated.View>
+            ) : null}
+          </Glass>
+        ) : showSearch ? (
+          <Pressable onPress={onSearch} accessibilityLabel="Search">
+            <Glass radius={16} plain style={styles.liquidSearch}>
+              <Ionicons name="search" size={13} color="#fff" />
+              <Text style={styles.searchPillText}>Search</Text>
+            </Glass>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  })
+);
+
 export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(props, ref) {
   const { state, dispatch, appMap, visibleApps, isVisible, labelOf, launch, mode, tap, mostUsed } = useStore();
   const s = state.settings;
@@ -139,13 +204,18 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
   const offset = today ? 1 : 0;
   const [page, setPage] = useState(offset);
   const pageRef = useRef(offset);
+  const liquidRef = useRef(liquid);
+  liquidRef.current = liquid;
+  // 0.7: the pill slot keeps its own "swiping" state, so a swipe never re-renders the pages.
+  const pill = useRef<PillHandle>(null);
   const libraryIndexRef = useRef(-1);
   const goPage = useCallback(
     (i: number, animated = true) => {
       pager.current?.scrollTo({ x: i * width, animated });
       if (!animated) wallpaperScroll.setValue(i * width);
       pageRef.current = i;
-      setPage(i);
+      // 0.7: the liquid look moves its dots natively, so it skips this re-render.
+      if (!liquidRef.current) setPage(i);
     },
     [width]
   );
@@ -177,9 +247,6 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
     return () => clearTimeout(t);
   }, [offset, goPage]);
 
-  // 0.6: dots show while you swipe between pages; otherwise the Search pill.
-  const [swiping, setSwiping] = useState(false);
-  const swipeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Sizes measured on screen: the pager, each page's grid, and the bar with the dock.
   const [pagerH, setPagerH] = useState(0);
   const [bottomH, setBottomH] = useState(0);
@@ -474,20 +541,21 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         showsHorizontalScrollIndicator={false}
         contentOffset={{ x: offset * width, y: 0 }}
         onLayout={(e) => setPagerH(e.nativeEvent.layout.height)}
-        onScrollBeginDrag={() => {
-          if (swipeTimer.current) clearTimeout(swipeTimer.current);
-          setSwiping(true);
-        }}
+        onScrollBeginDrag={() => pill.current?.swipeStart()}
         onMomentumScrollEnd={(e) => {
           const i = Math.round(e.nativeEvent.contentOffset.x / width);
           pageRef.current = i;
-          setPage(i);
-          if (swipeTimer.current) clearTimeout(swipeTimer.current);
-          swipeTimer.current = setTimeout(() => setSwiping(false), 1100);
+          if (!liquid) setPage(i);
+          pill.current?.swipeEnd();
         }}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: wallpaperScroll } } }], { useNativeDriver: true })}
         scrollEventThrottle={16}
         scrollEnabled={!editing}
+        // 0.7: quicker, snappier page swipes that stop on the next page.
+        decelerationRate="fast"
+        disableIntervalMomentum
+        overScrollMode="never"
+        nestedScrollEnabled
         style={{ flex: 1 }}
       >
         {today ? (
@@ -549,24 +617,17 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
               ))}
             </View>
           ) : null}
-          <View style={styles.pillSlot}>
-            {(swiping || !s.showDockSearch) && (pages.length > 1 || today || library) ? (
-              <Glass radius={12} plain style={styles.liquidDots}>
-                {today ? <Ionicons name="search" size={9} color="#fff" style={{ opacity: page === 0 ? 1 : 0.45 }} /> : null}
-                {pages.map((_, i) => (
-                  <View key={i} style={[styles.liquidDot, { opacity: i + offset === page ? 1 : 0.4 }]} />
-                ))}
-                {library ? <Ionicons name="grid" size={9} color="#fff" style={{ opacity: page === libraryIndex ? 1 : 0.45 }} /> : null}
-              </Glass>
-            ) : s.showDockSearch ? (
-              <Pressable onPress={props.onSearch} accessibilityLabel="Search">
-                <Glass radius={16} plain style={styles.liquidSearch}>
-                  <Ionicons name="search" size={13} color="#fff" />
-                  <Text style={styles.searchPillText}>Search</Text>
-                </Glass>
-              </Pressable>
-            ) : null}
-          </View>
+          <PillSlot
+            ref={pill}
+            width={width}
+            offset={offset}
+            pageCount={pages.length}
+            today={today}
+            library={library}
+            libraryIndex={libraryIndex}
+            showSearch={s.showDockSearch}
+            onSearch={props.onSearch}
+          />
           <Glass radius={34} plain style={[styles.liquidDock, { minHeight: iconSize + 26 }]}>
             {dockApps.map((a) => (
               <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 40) / Math.max(4, dockApps.length)} showLabel={false} onWallpaper liquid jiggle={editing} onRemove={() => { tap('select'); dispatch({ type: 'DOCK_REMOVE', key: a.key }); }} locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => launch(a)} onLongPress={() => { tap('medium'); props.onAppLongPress(a); }} />

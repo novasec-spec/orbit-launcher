@@ -249,7 +249,7 @@ export function Drawer({
   const textStyle = { color: p.text };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible} animationType={s.reduceMotion ? 'none' : p.liquid ? 'fade' : 'slide'} transparent onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
       <View style={[styles.root, { backgroundColor: (s.drawerBackground ?? 'blur') === 'glass' ? p.surfaceStrong : p.dark ? '#0D0F17' : '#F4F5FA', paddingTop: insets.top + 8, paddingBottom: insets.bottom }]}>
         <DrawerBackdrop s={s} dark={p.dark} />
         <View style={p.liquid ? styles.iosSearchRow : undefined}>

@@ -8,7 +8,7 @@ import { clearIcons, hasLockAccess, hasNative, hasNotificationAccess, native, op
 import { ACCENTS, Palette } from '../lib/theme';
 import { SCENES, WALLPAPERS } from '../liquid/wallpapers';
 import { useStore } from '../state/store';
-import type { ClassicIconStyle, DrawerBackground, GestureAction, GestureName, Mode } from '../types';
+import type { ClassicIconStyle, DrawerBackground, GestureAction, GestureName, Mode, PageOneWidgets, TodayWidget } from '../types';
 import type { PickerRequest } from './AppPicker';
 
 const GESTURES: Array<{ name: GestureName; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = [
@@ -128,8 +128,23 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
           </View>
           <SwitchRow p={p} icon="swap-horizontal-outline" title="Slide wallpaper with pages" subtitle="The picture wallpapers move a little as you swipe between home pages" value={s.parallax} onChange={(parallax) => set({ parallax })} />
           <Stepper p={p} icon="water-outline" title="Glass strength" value={s.glass} min={0.2} max={1} step={0.1} format={(v) => `${Math.round(v * 100)}%`} onChange={(glass) => set({ glass })} />
-          <SwitchRow p={p} icon="apps-outline" title="Widgets on page one" subtitle="Calendar and battery widgets at the top of page one" value={s.showWidgets} onChange={(showWidgets) => set({ showWidgets })} />
+          <SwitchRow p={p} icon="apps-outline" title="Widgets on page one" subtitle="Two small widgets at the top of page one. Pick the pair below." value={s.showWidgets} onChange={(showWidgets) => set({ showWidgets })} />
+          {s.showWidgets ? (
+            <Chips<PageOneWidgets>
+              p={p}
+              value={s.pageOneWidgets ?? 'calendar-battery'}
+              onChange={(pageOneWidgets) => set({ pageOneWidgets })}
+              options={[
+                { value: 'calendar-battery', label: 'Calendar + battery', icon: 'calendar-outline' },
+                { value: 'clock-battery', label: 'Clock + battery', icon: 'time-outline' },
+                { value: 'calendar-clock', label: 'Calendar + clock', icon: 'calendar-number-outline' },
+              ]}
+            />
+          ) : null}
           <SwitchRow p={p} icon="today-outline" title="Today view" subtitle="Swipe right from page one for the time, search, suggestions, notes and focus" value={s.showTodayView ?? true} onChange={(showTodayView) => set({ showTodayView })} />
+          {(s.showTodayView ?? true) ? (
+            <TodayWidgetList p={p} value={s.todayWidgets ?? []} onChange={(todayWidgets) => set({ todayWidgets })} />
+          ) : null}
           <SwitchRow p={p} icon="file-tray-stacked-outline" title="App Library" subtitle="Swipe left past your last page, or up from home, to see every app sorted into groups" value={s.showAppLibrary ?? true} onChange={(showAppLibrary) => set({ showAppLibrary })} />
           <SwitchRow p={p} icon="options-outline" title="Control Centre" subtitle="Swipe down on the right half of the home screen" value={s.controlCentre} onChange={(controlCentre) => set({ controlCentre })} />
           <Text style={{ color: p.textDim, fontSize: 12 }}>Long press an app for its menu, or long press empty space to edit the home screen. Icons wobble, you can drag one to a new spot (let go at the edge to move it to the next page), and the minus button takes it off.</Text>
@@ -192,6 +207,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       <SwitchRow p={p} icon="text-outline" title="Show app labels" value={s.showLabels} onChange={(showLabels) => set({ showLabels })} />
       <SwitchRow p={p} icon="pulse-outline" title="Haptic feedback" value={s.haptics} onChange={(haptics) => set({ haptics })} />
       <SwitchRow p={p} icon="speedometer-outline" title="Low-end mode" subtitle="Renders fewer items off screen for older phones" value={s.lowEnd} onChange={(lowEnd) => set({ lowEnd })} />
+      <SwitchRow p={p} icon="contrast-outline" title="Reduce motion" subtitle="Folders, menus and the app list open with a short fade, no bounce" value={s.reduceMotion ?? false} onChange={(reduceMotion) => set({ reduceMotion })} />
 
       <SectionTitle p={p}>Home and dock</SectionTitle>
       <Stepper p={p} icon="grid-outline" title="Columns" value={s.columns} min={3} max={7} onChange={(columns) => set({ columns })} />
@@ -306,7 +322,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       />
 
       <SectionTitle p={p}>About</SectionTitle>
-      <Row p={p} icon="planet-outline" title="Orbit launcher 0.6.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
+      <Row p={p} icon="planet-outline" title="Orbit launcher 0.7.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
     </Sheet>
   );
 }
@@ -315,3 +331,49 @@ const liquidStyles = StyleSheet.create({
   wp: { width: 58, height: 92, borderRadius: 14, borderWidth: 2, overflow: 'hidden', justifyContent: 'flex-end' },
   wpName: { color: '#fff', fontSize: 10, fontWeight: '600', textAlign: 'center', paddingBottom: 5, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 },
 });
+
+/** 0.7: which widgets the Today view shows, and in what order. */
+const TODAY_WIDGETS: Array<{ id: TodayWidget; title: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = [
+  { id: 'suggestions', title: 'Suggestions', icon: 'flame-outline' },
+  { id: 'smalls', title: 'Clock and battery', icon: 'time-outline' },
+  { id: 'quick', title: 'Quick actions', icon: 'flashlight-outline' },
+  { id: 'opens', title: 'Opened today', icon: 'bar-chart-outline' },
+  { id: 'modefocus', title: 'Mode and focus', icon: 'planet-outline' },
+  { id: 'notes', title: 'Notes', icon: 'create-outline' },
+];
+
+function TodayWidgetList({ p, value, onChange }: { p: Palette; value: TodayWidget[]; onChange: (v: TodayWidget[]) => void }) {
+  // Turned on widgets first, in their order, then the rest.
+  const ordered = [...value.map((id) => TODAY_WIDGETS.find((w) => w.id === id)!).filter(Boolean), ...TODAY_WIDGETS.filter((w) => !value.includes(w.id))];
+  const toggle = (id: TodayWidget) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  const up = (id: TodayWidget) => {
+    const i = value.indexOf(id);
+    if (i <= 0) return;
+    const next = [...value];
+    [next[i - 1], next[i]] = [next[i], next[i - 1]];
+    onChange(next);
+  };
+  return (
+    <View style={{ borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: p.border, overflow: 'hidden' }}>
+      <Text style={{ color: p.textDim, fontSize: 12, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4 }}>Today view widgets. Tap to show or hide, and use the arrow to move one up.</Text>
+      {ordered.map((w) => {
+        const on = value.includes(w.id);
+        const i = value.indexOf(w.id);
+        return (
+          <View key={w.id} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, gap: 10 }}>
+            <Pressable onPress={() => toggle(w.id)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityLabel={`${on ? 'Hide' : 'Show'} ${w.title}`}>
+              <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? p.accent : p.textDim} />
+              <Ionicons name={w.icon} size={18} color={p.text} />
+              <Text style={{ color: on ? p.text : p.textDim, fontSize: 15 }}>{w.title}</Text>
+            </Pressable>
+            {on && i > 0 ? (
+              <Pressable onPress={() => up(w.id)} hitSlop={8} accessibilityLabel={`Move ${w.title} up`}>
+                <Ionicons name="arrow-up-circle-outline" size={22} color={p.text} />
+              </Pressable>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
