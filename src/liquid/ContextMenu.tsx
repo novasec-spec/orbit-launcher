@@ -45,21 +45,20 @@ export function ContextMenu({ target, onClose, onMore, onEditHome }: { target: M
     fn();
   };
 
-  const items: Item[][] = [
-    shortcuts.map((sc) => ({ key: sc.id, label: sc.label, image: sc.icon, icon: 'flash-outline' as IconName, run: act(() => startShortcut(app.pkg, sc.id)) })),
-    [
-      { key: 'edit', label: 'Edit Home Screen', icon: 'apps-outline', run: act(onEditHome) },
-      homeItem
-        ? { key: 'home', label: 'Remove from Home Screen', icon: 'remove-circle-outline', run: act(() => dispatch({ type: 'REMOVE_HOME', id: homeItem.id })) }
-        : { key: 'home', label: 'Add to Home Screen', icon: 'add-circle-outline', run: act(() => dispatch({ type: 'ADD_HOME', key })) },
-      { key: 'dock', label: inDock ? 'Remove from Dock' : 'Add to Dock', icon: inDock ? 'albums-outline' : 'albums', run: act(() => dispatch({ type: inDock ? 'DOCK_REMOVE' : 'DOCK_ADD', key })) },
-    ],
-    [
-      { key: 'info', label: 'App Info', icon: 'information-circle-outline', run: act(() => native.appInfo(app.pkg)) },
-      { key: 'more', label: 'More Options', icon: 'ellipsis-horizontal-circle-outline', run: act(() => onMore(app, target.homeId)) },
-      ...(app.system ? [] : [{ key: 'del', label: 'Uninstall App', icon: 'trash-outline' as IconName, danger: true, run: act(() => native.uninstall(app.pkg)) }]),
-    ],
-  ].filter((g) => g.length > 0);
+  const shortcutItems: Item[] = shortcuts.map((sc) => ({ key: sc.id, label: sc.label, image: sc.icon, icon: 'flash-outline', run: act(() => startShortcut(app.pkg, sc.id)) }));
+  const homeActions: Item[] = [
+    { key: 'edit', label: 'Edit Home Screen', icon: 'apps-outline', run: act(onEditHome) },
+    homeItem
+      ? { key: 'home', label: 'Remove from Home Screen', icon: 'remove-circle-outline', run: act(() => dispatch({ type: 'REMOVE_HOME', id: homeItem.id })) }
+      : { key: 'home', label: 'Add to Home Screen', icon: 'add-circle-outline', run: act(() => dispatch({ type: 'ADD_HOME', key })) },
+    { key: 'dock', label: inDock ? 'Remove from Dock' : 'Add to Dock', icon: inDock ? 'albums-outline' : 'albums', run: act(() => dispatch({ type: inDock ? 'DOCK_REMOVE' : 'DOCK_ADD', key })) },
+  ];
+  const appActions: Item[] = [
+    { key: 'info', label: 'App Info', icon: 'information-circle-outline', run: act(() => native.appInfo(app.pkg)) },
+    { key: 'more', label: 'More Options', icon: 'ellipsis-horizontal-circle-outline', run: act(() => onMore(app, target.homeId)) },
+  ];
+  if (!app.system) appActions.push({ key: 'del', label: 'Uninstall App', icon: 'trash-outline', danger: true, run: act(() => native.uninstall(app.pkg)) });
+  const items: Item[][] = [shortcutItems, homeActions, appActions].filter((g) => g.length > 0);
 
   const menuW = Math.min(260, width - 80);
   const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
@@ -96,7 +95,7 @@ export function ContextMenu({ target, onClose, onMore, onEditHome }: { target: M
 }
 
 const styles = StyleSheet.create({
-  center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   lift: { shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 14, borderRadius: 18 },
   name: { color: '#fff', fontSize: 15, fontWeight: '600', marginTop: 8, maxWidth: 240 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, height: 46 },
