@@ -269,7 +269,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
     // 0.8: Auto arrange. Folders first, then every app not in the dock or a folder, A to Z.
     // New installs show up by themselves. Turning it off brings back the hand-made layout.
     const folders = placed.filter((h) => h.type === 'folder');
-    const taken = new Set<string>(state.dock);
+    const taken = new Set<string>(mode.dock);
     for (const f of folders) for (const k of state.folders[f.ref]?.apps ?? []) taken.add(k);
     const ids = new Map(placed.filter((h) => h.type === 'app').map((h) => [h.ref, h.id]));
     const rest = visibleApps
@@ -277,7 +277,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
       .sort((a, b) => labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' }))
       .map((a): HomeItem => ({ id: ids.get(a.key) ?? `auto-${a.key}`, type: 'app', ref: a.key }));
     return [...folders, ...rest];
-  }, [state.home, state.folders, state.dock, appMap, isVisible, s.autoArrange, visibleApps, labelOf]);
+  }, [state.home, state.folders, mode.dock, appMap, isVisible, s.autoArrange, visibleApps, labelOf]);
   const openNotesAll = state.notes.filter((n) => !n.done);
   // 0.3: "Most used" row on page one (Liquid look).
   const mostCount = Math.min(s.columns, 5);
