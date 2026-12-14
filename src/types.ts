@@ -130,13 +130,33 @@ export type Settings = {
   pageOneWidgets: PageOneWidgets;
   /** Quicker, simpler animations (no bounce). */
   reduceMotion: boolean;
+  // Added in 0.8.
+  /** True once the first-run setup has been finished or skipped. */
+  setupDone: boolean;
+  hideStatusBar: boolean;
+  hideNavBar: boolean;
+  /** Every app on the home pages, A to Z, with new apps added by themselves. */
+  autoArrange: boolean;
+  /** Live blur behind glass. Off: a frosted tint only, which is lighter. */
+  blurEffect: boolean;
+  /** App labels follow the phone's font size. */
+  labelsFollowFontSize: boolean;
+  qcBackground: 'blur' | 'dark' | 'clear';
+  qcTiles: 'glass' | 'solid';
+  qcSwipeFrom: 'right' | 'anywhere';
+  qcExtras: QcExtra[];
+  weatherCity: WeatherCity | null;
+  weatherUnit: 'c' | 'f';
 };
 
 /** 0.7: widgets you can show on the Today view. */
-export type TodayWidget = 'suggestions' | 'smalls' | 'opens' | 'quick' | 'modefocus' | 'notes';
+export type TodayWidget = 'suggestions' | 'smalls' | 'opens' | 'quick' | 'modefocus' | 'notes' | 'weather' | 'recent';
 
 /** 0.7: which pair of small widgets sits at the top of page one. */
-export type PageOneWidgets = 'calendar-battery' | 'clock-battery' | 'calendar-clock';
+export type PageOneWidgets = 'calendar-battery' | 'clock-battery' | 'calendar-clock' | 'month-clock' | 'month-battery';
+/** 0.8: extra tiles at the bottom of Quick Controls. */
+export type QcExtra = 'camera' | 'calculator' | 'settings' | 'record' | 'notes' | 'focus' | 'notifications' | 'alarm';
+export type WeatherCity = { name: string; country: string; lat: number; lon: number };
 
 /** 0.5: what sits behind the app drawer. */
 export type DrawerBackground = 'blur' | 'solid' | 'glass';

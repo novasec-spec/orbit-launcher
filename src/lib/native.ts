@@ -303,3 +303,40 @@ export const SYSTEM_SETTINGS: Array<{ words: string[]; label: string; action: st
   { words: ['settings', 'system'], label: 'Phone settings', action: 'android.settings.SETTINGS', icon: 'settings-outline' },
   { words: ['home app', 'default launcher', 'launcher'], label: 'Default home app', action: 'android.settings.HOME_SETTINGS', icon: 'home-outline' },
 ];
+
+// ---- 0.8: Quick Controls. Each call is safe on older builds and in preview mode. ----
+
+export type { NowPlaying } from '../../modules/launcher-apps';
+import type { NowPlaying as NowPlayingT } from '../../modules/launcher-apps';
+
+function safe<T>(fn: string, run: () => T, fallback: T): T {
+  if (!has(fn)) return fallback;
+  try {
+    return run();
+  } catch {
+    return fallback;
+  }
+}
+
+export const controls = {
+  getVolume: () => safe('getVolume', () => LauncherApps!.getVolume(), 0.5),
+  setVolume: (v: number) => safe('setVolume', () => LauncherApps!.setVolume(v), false),
+  canWriteSettings: () => safe('canWriteSettings', () => LauncherApps!.canWriteSettings(), false),
+  openWriteSettings: () => guard('Modify system settings', () => LauncherApps!.openWriteSettings()),
+  getBrightness: () => safe('getBrightness', () => LauncherApps!.getBrightness(), 0.5),
+  setBrightness: (v: number) => safe('setBrightness', () => LauncherApps!.setBrightness(v), false),
+  getAutoRotate: () => safe('getAutoRotate', () => LauncherApps!.getAutoRotate(), true),
+  setAutoRotate: (on: boolean) => safe('setAutoRotate', () => LauncherApps!.setAutoRotate(on), false),
+  getConnectivity: () =>
+    safe('getConnectivity', () => LauncherApps!.getConnectivity(), { wifi: null, bluetooth: null, airplane: false } as {
+      wifi: boolean | null;
+      bluetooth: boolean | null;
+      airplane: boolean;
+    }),
+  getNowPlaying: (): NowPlayingT | null => safe('getNowPlaying', () => LauncherApps!.getNowPlaying(), null),
+  media: (action: 'play' | 'pause' | 'toggle' | 'next' | 'previous') => safe('mediaControl', () => LauncherApps!.mediaControl(action), false),
+  setSystemBars: (hideStatus: boolean, hideNav: boolean) => {
+    if (!has('setSystemBars')) return;
+    LauncherApps!.setSystemBars(hideStatus, hideNav).catch(() => {});
+  },
+};

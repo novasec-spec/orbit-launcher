@@ -2,7 +2,9 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { hasLockAccess, lockScreen, native, onHomePressed, openAccessibilitySettings } from './src/lib/native';
+import { controls, hasLockAccess, lockScreen, native, onHomePressed, openAccessibilitySettings } from './src/lib/native';
+import { labelPrefs } from './src/components/AppIcon';
+import { Onboarding } from './src/liquid/Onboarding';
 import { ClassicIconContext, NotificationDotsContext, useNotificationCounts } from './src/lib/iconContext';
 import { usePalette } from './src/lib/theme';
 import { AppPicker, PickerRequest } from './src/screens/AppPicker';
@@ -114,13 +116,22 @@ function Launcher() {
   // 0.6: a long press on an app opens the iOS style menu; More options opens the full sheet.
   const openAppMenu = useCallback((app: AppEntry, homeId?: string) => (liquid ? setMenu({ app, homeId }) : setAppSheet({ app, homeId })), [liquid]);
 
+  // 0.8: Settings > General. Hide the status bar and the navigation bar (swipe from the edge shows them for a moment).
+  const hideStatus = !!state.settings.hideStatusBar;
+  const hideNav = !!state.settings.hideNavBar;
+  useEffect(() => {
+    if (!ready || !appActive) return;
+    controls.setSystemBars(hideStatus, hideNav);
+  }, [ready, hideStatus, hideNav, appActive]);
+  labelPrefs.followFontSize = state.settings.labelsFollowFontSize !== false;
+
   if (!ready) return <View style={styles.root} />;
 
   return (
     <ClassicIconContext.Provider value={state.settings.classicIcons ?? 'rounded'}>
     <NotificationDotsContext.Provider value={dots}>
     <View style={styles.root}>
-      <StatusBar style="light" />
+      <StatusBar style="light" hidden={hideStatus} />
       <GlassStage settings={state.settings}>
       <HomeScreen
         ref={home}
@@ -129,6 +140,7 @@ function Launcher() {
         onOpenGroup={setGroup}
         onFolderOpen={setFolderId}
         onFolderLongPress={liquid ? setFolderManage : setFolderId}
+        onSettings={() => setOverlay('settings')}
         onControlCentre={() => setOverlay('control')}
         onMenu={() => setOverlay('menu')}
         onSearch={() => setOverlay('search')}
@@ -170,6 +182,7 @@ function Launcher() {
       <AppSheet target={appSheet} onClose={() => setAppSheet(null)} p={p} pick={pick} />
       <AppPicker req={picker} onClose={() => setPicker(null)} p={p} />
       <MindfulCard p={p} />
+      {state.settings.setupDone === false ? <Onboarding /> : null}
     </View>
     </NotificationDotsContext.Provider>
     </ClassicIconContext.Provider>

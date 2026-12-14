@@ -25,6 +25,16 @@ import android.os.Process
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.net.wifi.WifiManager
+import android.bluetooth.BluetoothManager
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -421,6 +431,142 @@ class LauncherAppsModule : Module() {
       true
     }
 
+    // ---- 0.8: Quick Controls ----
+
+    // Media volume, 0 to 1. Needs no permission.
+    Function("getVolume") {
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+      am.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / max
+    }
+
+    Function("setVolume") { level: Double ->
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+      val v = Math.round(level.coerceIn(0.0, 1.0) * max).toInt()
+      runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0) }.isSuccess
+    }
+
+    // Screen brightness and auto rotate need "Modify system settings" for Orbit.
+    Function("canWriteSettings") {
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(context)
+    }
+
+    AsyncFunction("openWriteSettings") {
+      val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + context.packageName))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      startFromBestContext(intent)
+      true
+    }
+
+    Function("getBrightness") {
+      val v = runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) }.getOrDefault(128)
+      (v.coerceIn(0, 255)).toDouble() / 255.0
+    }
+
+    Function("setBrightness") { level: Double ->
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) return@Function false
+      val cr = context.contentResolver
+      runCatching {
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, Math.round(level.coerceIn(0.02, 1.0) * 255).toInt())
+      }.isSuccess
+    }
+
+    Function("getAutoRotate") {
+      runCatching { Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION) == 1 }.getOrDefault(true)
+    }
+
+    Function("setAutoRotate") { on: Boolean ->
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) return@Function false
+      runCatching { Settings.System.putInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (on) 1 else 0) }.isSuccess
+    }
+
+    // Wi-Fi, Bluetooth and airplane mode state, for lighting up the tiles.
+    // Android 10+ does not let apps switch these, so the tiles open the system panels.
+    Function("getConnectivity") {
+      val wifi = runCatching { (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled }.getOrNull()
+      val bt = runCatching { (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.isEnabled }.getOrNull()
+      val airplane = runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON) == 1 }.getOrDefault(false)
+      mapOf("wifi" to wifi, "bluetooth" to bt, "airplane" to airplane)
+    }
+
+    // Now playing, through Orbit's notification access (the same switch as the dots).
+    Function("getNowPlaying") {
+      val c = activeController() ?: return@Function null
+      val md = c.metadata
+      val st = c.playbackState
+      var art: String? = null
+      val bmp = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+      if (bmp != null) {
+        art = runCatching {
+          val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+          val f = File(context.cacheDir, "nowplaying_" + (c.packageName + title).hashCode().toString(16) + ".png")
+          if (!f.exists()) {
+            context.cacheDir.listFiles()?.filter { it.name.startsWith("nowplaying_") }?.forEach { it.delete() }
+            FileOutputStream(f).use { out -> Bitmap.createScaledBitmap(bmp, 256, 256, true).compress(Bitmap.CompressFormat.PNG, 90, out) }
+          }
+          "file://" + f.absolutePath
+        }.getOrNull()
+      }
+      val appLabel = runCatching {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString()
+      }.getOrDefault(c.packageName)
+      mapOf(
+        "pkg" to c.packageName,
+        "app" to appLabel,
+        "title" to (md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""),
+        "artist" to (md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: ""),
+        "playing" to (st?.state == PlaybackState.STATE_PLAYING),
+        "durationMs" to (md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L).toDouble(),
+        "positionMs" to (st?.position ?: 0L).toDouble(),
+        "art" to art
+      )
+    }
+
+    Function("mediaControl") { action: String ->
+      val c = activeController() ?: return@Function false
+      val tc = c.transportControls
+      when (action) {
+        "play" -> tc.play()
+        "pause" -> tc.pause()
+        "toggle" -> if (c.playbackState?.state == PlaybackState.STATE_PLAYING) tc.pause() else tc.play()
+        "next" -> tc.skipToNext()
+        "previous" -> tc.skipToPrevious()
+        else -> return@Function false
+      }
+      true
+    }
+
+    // Hide the status bar and/or the navigation bar while Orbit is in front.
+    // A swipe from the edge shows them for a moment.
+    AsyncFunction("setSystemBars") { hideStatus: Boolean, hideNav: Boolean ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      activity.runOnUiThread {
+        val window = activity.window
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          val ctl = window.insetsController
+          if (ctl != null) {
+            ctl.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (hideStatus) ctl.hide(WindowInsets.Type.statusBars()) else ctl.show(WindowInsets.Type.statusBars())
+            if (hideNav) ctl.hide(WindowInsets.Type.navigationBars()) else ctl.show(WindowInsets.Type.navigationBars())
+          }
+        } else {
+          @Suppress("DEPRECATION")
+          run {
+            val hideBits = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            var flags = window.decorView.systemUiVisibility and hideBits.inv()
+            if (hideStatus) flags = flags or View.SYSTEM_UI_FLAG_FULLSCREEN
+            if (hideNav) flags = flags or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            if (hideStatus || hideNav) flags = flags or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            window.decorView.systemUiVisibility = flags
+          }
+        }
+      }
+      true
+    }
+
     Function("getDeviceInfo") {
       mapOf(
         "release" to Build.VERSION.RELEASE,
@@ -430,6 +576,13 @@ class LauncherAppsModule : Module() {
         "abi" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown")
       )
     }
+  }
+
+  private fun activeController(): MediaController? {
+    if (!hasNotificationAccess()) return null
+    val msm = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+    val list = runCatching { msm.getActiveSessions(ComponentName(context, OrbitNotificationService::class.java)) }.getOrNull() ?: return null
+    return list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list.firstOrNull()
   }
 
   private fun hasUsageAccess(): Boolean {

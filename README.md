@@ -2,6 +2,17 @@
 
 Your own Android home screen, built with Expo SDK 58, React Native 0.88 and TypeScript. Ionicons everywhere, no emoji in the UI. The full feature spec lives in the "Orbit Launcher spec" Claude Doc.
 
+## New in 0.8: setup flow, Quick Controls and weather
+
+- **First-run setup:** welcome, pick a wallpaper (dark or light), set Orbit as the home app, then switch on the permissions the extras need. Settings > General > Run setup again shows it again.
+- **Quick Controls:** swipe down on home. Wi-Fi, Bluetooth, airplane and mobile data show their state; a now playing card with play, pause and skip that opens into a big card; tall brightness and volume sliders; rotation lock; dark mode; a timer (long press to change minutes); torch and up to 8 custom tiles. Background, tile style and swipe area are in Settings > Quick Controls.
+- **Widgets:** weather now and for the next hours (Open-Meteo, no account), recently opened apps, and a month calendar for page one.
+- **General settings:** hide the navigation bar or status bar, auto arrange the home screen A to Z, turn the blur effect off for speed, and flexible text size.
+- **Themes:** one tap sets wallpaper, light or dark, and accent colour.
+- **App Library:** a Hidden card that opens after your fingerprint, face or PIN.
+- **Limits Android sets:** apps can't switch Wi-Fi, mobile data, airplane mode or screen recording on and off, so those buttons open the phone's own setting. A launcher can't replace the lock screen or draw a notification island.
+- No ads, no analytics.
+
 ## New in 0.7: smoother scrolling and more widgets
 
 - **Faster swipes:** home pages stop on the next page with a quicker flick, and the page dots follow your finger on the native side, so the home pages no longer redraw at the end of every swipe.

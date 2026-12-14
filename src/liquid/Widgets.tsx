@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { AppIcon } from '../components/AppIcon';
 import { native } from '../lib/native';
 import { useStore } from '../state/store';
+import { describe, useWeather } from '../lib/weather';
 import type { AppEntry, Note } from '../types';
 import { Glass } from './Glass';
 
@@ -249,8 +250,154 @@ export function IOSWidgets() {
   const pair = state.settings.pageOneWidgets ?? 'calendar-battery';
   return (
     <View style={[styles.row, { paddingHorizontal: 24, marginTop: 14 }]}>
-      {pair === 'clock-battery' ? <AnalogClockSmall side={side} lite /> : <CalendarSmall side={side} lite />}
-      {pair === 'calendar-clock' ? <AnalogClockSmall side={side} lite /> : <BatterySmall side={side} lite />}
+      {pair === 'clock-battery' ? <AnalogClockSmall side={side} lite /> : pair.startsWith('month') ? <MonthSmall side={side} lite /> : <CalendarSmall side={side} lite />}
+      {pair === 'calendar-clock' || pair === 'month-clock' ? <AnalogClockSmall side={side} lite /> : <BatterySmall side={side} lite />}
+    </View>
+  );
+}
+
+/** 0.8: small widget with the whole month, today in a red circle. */
+export function MonthSmall({ side, lite }: { side: number; lite?: boolean }) {
+  const { tap } = useStore();
+  const now = useNow(60_000);
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const first = new Date(y, m, 1).getDay();
+  const days = new Date(y, m + 1, 0).getDate();
+  const cells: Array<number | null> = [...Array.from({ length: first }, () => null), ...Array.from({ length: days }, (_, i) => i + 1)];
+  while (cells.length % 7) cells.push(null);
+  const rows = cells.length / 7;
+  const cell = (side - 20) / 7;
+  const fs = Math.max(8, Math.min(11, cell * 0.52));
+  return (
+    <Pressable onPress={() => { tap(); native.calendar(); }} accessibilityLabel="Open calendar">
+      <Glass radius={24} lite={lite} tone="dark" style={{ width: side, height: side, paddingHorizontal: 10, paddingTop: 10 }}>
+        <Text style={[styles.iosWeekday, { fontSize: 11 }]}>{now.toLocaleDateString([], { month: 'long' }).toUpperCase()}</Text>
+        <View style={{ flexDirection: 'row', marginTop: 3 }}>
+          {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+            <Text key={i} style={{ width: cell, textAlign: 'center', color: 'rgba(255,255,255,0.55)', fontSize: fs - 1, fontWeight: '600' }}>{d}</Text>
+          ))}
+        </View>
+        {Array.from({ length: rows }, (_, r) => (
+          <View key={r} style={{ flexDirection: 'row', height: Math.min(cell, (side - 44) / rows) }}>
+            {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
+              const today = d === now.getDate();
+              return (
+                <View key={i} style={{ width: cell, alignItems: 'center', justifyContent: 'center' }}>
+                  {d ? (
+                    <View style={today ? { backgroundColor: '#FF453A', borderRadius: 99, minWidth: fs + 7, height: fs + 7, alignItems: 'center', justifyContent: 'center' } : null}>
+                      <Text style={{ color: today ? '#fff' : i === 0 || i === 6 ? 'rgba(255,255,255,0.6)' : '#fff', fontSize: fs, fontWeight: today ? '700' : '500', fontVariant: ['tabular-nums'] }}>{d}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        ))}
+      </Glass>
+    </Pressable>
+  );
+}
+
+/** 0.8: weather now and for the next hours, for the city chosen in Settings. */
+export function WeatherWidget({ onSetup }: { onSetup: () => void }) {
+  const { state, tap } = useStore();
+  const city = state.settings.weatherCity ?? null;
+  const unit = state.settings.weatherUnit ?? 'c';
+  const w = useWeather(city, unit);
+  if (!city) {
+    return (
+      <Pressable onPress={() => { tap(); onSetup(); }} style={{ marginHorizontal: 20, marginTop: 14 }} accessibilityLabel="Set up weather">
+        <Glass radius={24} lite style={[styles.inline, { padding: 16, gap: 12 }]}>
+          <Ionicons name="partly-sunny" size={28} color="#FFD60A" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.iosBig}>Weather</Text>
+            <Text style={styles.iosSub}>Tap to pick your city in Settings</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.6)" />
+        </Glass>
+      </Pressable>
+    );
+  }
+  const now = w ? describe(w.code, w.isDay) : null;
+  return (
+    <View style={{ marginHorizontal: 20, marginTop: 14 }}>
+      <Glass radius={24} lite style={{ padding: 16, backgroundColor: w ? (w.isDay ? 'rgba(64,140,230,0.35)' : 'rgba(20,30,70,0.45)') : undefined }}>
+        <View style={[styles.inline, { justifyContent: 'space-between' }]}>
+          <View style={styles.inline}>
+            <Text style={[styles.iosBig, { fontSize: 17 }]} numberOfLines={1}>{city.name}</Text>
+            <Ionicons name="navigate" size={12} color="#fff" />
+          </View>
+          {now ? <Ionicons name={now.icon} size={22} color="#fff" /> : null}
+        </View>
+        <View style={[styles.inline, { justifyContent: 'space-between', alignItems: 'flex-end' }]}>
+          <Text style={{ color: '#fff', fontSize: 50, fontWeight: '200', letterSpacing: -1 }}>{w ? `${w.temp}°` : '--'}</Text>
+          {w && now ? (
+            <View style={{ alignItems: 'flex-end', paddingBottom: 8 }}>
+              <Text style={[styles.small, { fontWeight: '600' }]}>{now.text}</Text>
+              <Text style={styles.small}>H:{w.high}° L:{w.low}°</Text>
+            </View>
+          ) : (
+            <Text style={[styles.iosSub, { paddingBottom: 10 }]}>Loading</Text>
+          )}
+        </View>
+        {w ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+            {w.hours.slice(0, 5).map((h, i) => {
+              const d = describe(h.code, h.isDay);
+              return (
+                <View key={h.time} style={{ alignItems: 'center', gap: 5, flex: 1 }}>
+                  <Text style={[styles.iosSub, { color: '#fff', fontSize: 12 }]}>{i === 0 ? 'Now' : new Date(h.time).toLocaleTimeString([], { hour: 'numeric' })}</Text>
+                  <Ionicons name={d.icon} size={18} color="#fff" />
+                  <Text style={[styles.small, { fontWeight: '600' }]}>{h.temp}°</Text>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+      </Glass>
+    </View>
+  );
+}
+
+/** 0.8: the apps opened last from Orbit, newest first. */
+export function RecentlyOpenedWidget({ onLongPress }: { onLongPress: (app: AppEntry) => void }) {
+  const { state, appMap, labelOf, launch, tap, isVisible } = useStore();
+  const { width } = useWindowDimensions();
+  const apps = Object.entries(state.usage)
+    .filter(([key, u]) => u.last > 0 && isVisible(key))
+    .sort((a, b) => b[1].last - a[1].last)
+    .map(([key]) => appMap.get(key))
+    .filter((a): a is AppEntry => !!a)
+    .slice(0, 8);
+  const inner = width - 20 * 2 - 12;
+  return (
+    <View style={{ marginHorizontal: 20, marginTop: 14 }}>
+      <Glass radius={24} lite style={{ paddingTop: 12, paddingBottom: 6, paddingHorizontal: 6, minHeight: 96 }}>
+        <Text style={[styles.iosHeader, { paddingHorizontal: 10, marginBottom: 6 }]}>RECENTLY OPENED</Text>
+        {apps.length === 0 ? (
+          <Text style={[styles.iosSub, { paddingHorizontal: 10, paddingVertical: 14, textAlign: 'center' }]}>Apps you open show up here</Text>
+        ) : (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {apps.map((a) => (
+              <AppIcon
+                key={a.key}
+                app={a}
+                label={labelOf(a)}
+                size={Math.min(56, Math.round((inner / 4) * 0.66))}
+                width={inner / 4}
+                showLabel
+                onWallpaper
+                liquid
+                locked={state.locked.includes(a.key)}
+                mindful={state.mindful.includes(a.key)}
+                onPress={() => launch(a)}
+                onLongPress={() => { tap('medium'); onLongPress(a); }}
+              />
+            ))}
+          </View>
+        )}
+      </Glass>
     </View>
   );
 }

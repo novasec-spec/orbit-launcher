@@ -6,7 +6,7 @@ import { useStore } from '../state/store';
 import type { AppEntry } from '../types';
 import { Glass } from './Glass';
 import type { TodayWidget } from '../types';
-import { LiquidNotes, ModeFocusWidget, OpensTodayWidget, QuickActionsWidget, TodaySmalls, TodaySuggestions } from './Widgets';
+import { LiquidNotes, ModeFocusWidget, OpensTodayWidget, QuickActionsWidget, RecentlyOpenedWidget, TodaySmalls, TodaySuggestions, WeatherWidget } from './Widgets';
 
 const shadow = { textShadowColor: 'rgba(0,0,0,0.25)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 } as const;
 
@@ -20,8 +20,10 @@ export function TodayView({
   onModes,
   onFocus,
   onAppLongPress,
+  onSettings,
   bottomInset,
 }: {
+  onSettings?: () => void;
   onSearch: () => void;
   onNotes: () => void;
   onModes: () => void;
@@ -59,6 +61,10 @@ export function TodayView({
           switch (w) {
             case 'suggestions':
               return state.settings.showMostUsed ? <TodaySuggestions key={w} onLongPress={onAppLongPress} /> : null;
+            case 'weather':
+              return <WeatherWidget key={w} onSetup={onSettings ?? onSearch} />;
+            case 'recent':
+              return <RecentlyOpenedWidget key={w} onLongPress={onAppLongPress} />;
             case 'smalls':
               return <TodaySmalls key={w} />;
             case 'opens':

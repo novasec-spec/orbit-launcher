@@ -30,6 +30,22 @@ const GroupCard = memo(function GroupCard({ group, side, onRun, onLong, onOpen }
   const main = showAll ? group.apps : group.apps.slice(0, 3);
   const rest = showAll ? [] : group.apps.slice(3, 7);
   const mini = (big - 8) / 2;
+  if (group.id === 'hidden') {
+    // 0.8: hidden apps stay out of sight until you unlock the card.
+    return (
+      <View style={{ width: side, marginBottom: 18 }}>
+        <Pressable onPress={() => onOpen(group)} accessibilityLabel={`Hidden apps, ${group.apps.length}`}>
+          <Glass radius={26} lite style={{ width: side, height: side, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <Ionicons name="eye-off" size={side * 0.24} color="rgba(255,255,255,0.85)" />
+            <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 13 }}>{group.apps.length} {group.apps.length === 1 ? 'app' : 'apps'}</Text>
+          </Glass>
+        </Pressable>
+        <Pressable onPress={() => onOpen(group)} hitSlop={6}>
+          <Text style={styles.cardName} numberOfLines={1}>{group.name}</Text>
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <View style={{ width: side, marginBottom: 18 }}>
       <Glass radius={26} lite style={{ width: side, height: side, padding: pad }}>
@@ -62,7 +78,7 @@ const GroupCard = memo(function GroupCard({ group, side, onRun, onLong, onOpen }
  * groups, with a search field at the top that opens the full A to Z list.
  */
 export function AppLibrary({ onSearch, onOpenGroup, onAppLongPress, bottomInset }: { onSearch: () => void; onOpenGroup: (g: LibraryGroup) => void; onAppLongPress: (a: AppEntry) => void; bottomInset: number }) {
-  const { state, visibleApps, appMap, mostUsed, launch, tap } = useStore();
+  const { state, visibleApps, appMap, mostUsed, launch, tap, authenticate } = useStore();
   const { width } = useWindowDimensions();
   // 0.7: a Recently Opened group from when each app was last opened from Orbit.
   const opened = useMemo(
@@ -75,10 +91,13 @@ export function AppLibrary({ onSearch, onOpenGroup, onAppLongPress, bottomInset 
         .slice(0, 8),
     [state.usage, appMap]
   );
-  const groups = useMemo(
-    () => buildLibrary(visibleApps.filter((a) => a.pkg !== 'com.novasec.orbit'), mostUsed, opened),
-    [visibleApps, mostUsed, opened]
-  );
+  const groups = useMemo(() => {
+    const out = buildLibrary(visibleApps.filter((a) => a.pkg !== 'com.novasec.orbit'), mostUsed, opened);
+    // 0.8: a Hidden card at the end, for apps hidden from home and the list.
+    const hidden = state.hidden.map((k) => appMap.get(k)).filter((a): a is AppEntry => !!a);
+    if (hidden.length) out.push({ id: 'hidden', name: 'Hidden', apps: hidden });
+    return out;
+  }, [visibleApps, mostUsed, opened, state.hidden, appMap]);
   // 0.7: two cards to a row, drawn as a list so only the rows on screen are kept.
   const rows = useMemo(() => {
     const out: LibraryGroup[][] = [];
@@ -96,9 +115,12 @@ export function AppLibrary({ onSearch, onOpenGroup, onAppLongPress, bottomInset 
   const onOpen = useCallback(
     (g: LibraryGroup) => {
       tap();
-      onOpenGroup(g);
+      if (g.id !== 'hidden') return onOpenGroup(g);
+      authenticate('Show hidden apps').then((ok) => {
+        if (ok) onOpenGroup(g);
+      });
     },
-    [tap, onOpenGroup]
+    [tap, onOpenGroup, authenticate]
   );
 
   return (

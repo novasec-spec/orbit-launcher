@@ -9,6 +9,9 @@ import { ClassicIconContext, useNotificationDot } from '../lib/iconContext';
 import { wallpaperText } from '../lib/theme';
 import type { AppEntry, Folder } from '../types';
 
+/** 0.8: Settings > General > Flexible text size. App.tsx keeps this in step with the setting. */
+export const labelPrefs = { followFontSize: true };
+
 const NEW_MS = 3 * 24 * 3600 * 1000;
 
 export const AppGlyph = memo(function AppGlyph({ app, size, liquid }: { app: AppEntry; size: number; liquid?: boolean }) {
@@ -195,7 +198,7 @@ function LiquidAppIcon({ app, label, size, showLabel, labelColor, onWallpaper, l
         ) : null}
       </Animated.View>
       {showLabel ? (
-        <Text numberOfLines={1} style={[styles.label, styles.liquidLabel, onWallpaper ? styles.liquidOnWall : { color: labelColor }]}>
+        <Text numberOfLines={1} allowFontScaling={labelPrefs.followFontSize} maxFontSizeMultiplier={1.4} style={[styles.label, styles.liquidLabel, onWallpaper ? styles.liquidOnWall : { color: labelColor }]}>
           {label}
         </Text>
       ) : null}
@@ -218,7 +221,7 @@ function ClassicAppIcon({ app, label, size, showLabel, labelColor, onWallpaper, 
         <Badges app={app} locked={locked} mindful={mindful} />
       </View>
       {showLabel ? (
-        <Text numberOfLines={1} style={[styles.label, onWallpaper ? wallpaperText : { color: labelColor }]}>
+        <Text numberOfLines={1} allowFontScaling={labelPrefs.followFontSize} maxFontSizeMultiplier={1.4} style={[styles.label, onWallpaper ? wallpaperText : { color: labelColor }]}>
           {label}
         </Text>
       ) : null}
@@ -252,7 +255,7 @@ export const LiquidFolderIcon = memo(function LiquidFolderIcon({ folder, apps, s
         </Glass>
       </Animated.View>
       {showLabel ? (
-        <Text numberOfLines={1} style={[styles.label, styles.liquidLabel, styles.liquidOnWall]}>
+        <Text numberOfLines={1} allowFontScaling={labelPrefs.followFontSize} maxFontSizeMultiplier={1.4} style={[styles.label, styles.liquidLabel, styles.liquidOnWall]}>
           {folder.name}
         </Text>
       ) : null}
@@ -279,7 +282,7 @@ export const FolderIcon = memo(function FolderIcon({ folder, apps, size, showLab
         ))}
       </View>
       {showLabel ? (
-        <Text numberOfLines={1} style={[styles.label, wallpaperText]}>
+        <Text numberOfLines={1} allowFontScaling={labelPrefs.followFontSize} maxFontSizeMultiplier={1.4} style={[styles.label, wallpaperText]}>
           {folder.name}
         </Text>
       ) : null}

@@ -4,11 +4,12 @@ import * as Clipboard from 'expo-clipboard';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, AppState, Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Button, Chips, Field, Row, SectionTitle, Sheet, Stepper, SwitchRow } from '../components/ui';
-import { clearIcons, hasLockAccess, hasNative, hasNotificationAccess, native, openAccessibilitySettings, openNotificationAccess, openUsageAccess } from '../lib/native';
+import { clearIcons, controls, hasLockAccess, hasNative, hasNotificationAccess, native, openAccessibilitySettings, openNotificationAccess, openUsageAccess } from '../lib/native';
 import { ACCENTS, Palette } from '../lib/theme';
 import { SCENES, WALLPAPERS } from '../liquid/wallpapers';
 import { useStore } from '../state/store';
-import type { ClassicIconStyle, DrawerBackground, GestureAction, GestureName, Mode, PageOneWidgets, TodayWidget } from '../types';
+import type { ClassicIconStyle, DrawerBackground, GestureAction, GestureName, Mode, PageOneWidgets, QcExtra, SceneId, Settings, TodayWidget, WeatherCity } from '../types';
+import { searchCities } from '../lib/weather';
 import type { PickerRequest } from './AppPicker';
 
 const GESTURES: Array<{ name: GestureName; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = [
@@ -102,6 +103,30 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
         <Row p={p} icon="checkmark-circle-outline" title="Orbit is your home app" />
       )}
 
+      <SectionTitle p={p}>General</SectionTitle>
+      <SwitchRow p={p} icon="remove-outline" title="Hide navigation bar" subtitle="More room for home. Swipe up from the bottom edge to see it for a moment." value={s.hideNavBar ?? false} onChange={(hideNavBar) => set({ hideNavBar })} />
+      <SwitchRow p={p} icon="phone-portrait-outline" title="Hide status bar" subtitle="Hides the time and icons at the top while you're on home" value={s.hideStatusBar ?? false} onChange={(hideStatusBar) => set({ hideStatusBar })} />
+      <SwitchRow p={p} icon="grid-outline" title="Auto arrange home screen" subtitle="Folders first, then every app A to Z. New apps show up by themselves. Turn off to arrange by hand again." value={s.autoArrange ?? false} onChange={(autoArrange) => set({ autoArrange })} />
+      <SwitchRow p={p} icon="water-outline" title="Blur effect" subtitle="Live blur behind glass. Off is lighter and smoother on older phones." value={s.blurEffect ?? true} onChange={(blurEffect) => set({ blurEffect })} />
+      <SwitchRow p={p} icon="text-outline" title="Flexible text size" subtitle="App names follow Android's font size" value={s.labelsFollowFontSize ?? true} onChange={(labelsFollowFontSize) => set({ labelsFollowFontSize })} />
+      <Row p={p} icon="sparkles-outline" title="Run setup again" subtitle="Wallpaper, default home app and permissions" onPress={() => { onClose(); set({ setupDone: false }); }} right={<Ionicons name="chevron-forward" size={20} color={p.textDim} />} />
+
+      <SectionTitle p={p}>Themes</SectionTitle>
+      <Text style={{ color: p.textDim, fontSize: 12, marginTop: 6 }}>Sets the wallpaper, light or dark, and the accent colour in one tap.</Text>
+      <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', paddingVertical: 10 }}>
+        {THEMES.map((th) => {
+          const scene = SCENES.find((w) => w.id === th.wallpaper);
+          const on = s.wallpaper === th.wallpaper && s.accent === th.accent && s.theme === th.theme;
+          return (
+            <Pressable key={th.name} onPress={() => set({ wallpaper: th.wallpaper, theme: th.theme, accent: th.accent })} style={[liquidStyles.wp, { borderColor: on ? p.accent : p.border }]} accessibilityLabel={`${th.name} theme`}>
+              {scene ? <Image source={scene.thumb} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+              <View style={{ position: 'absolute', top: 6, right: 6, width: 12, height: 12, borderRadius: 6, backgroundColor: th.accent, borderWidth: 1, borderColor: '#fff' }} />
+              <Text style={liquidStyles.wpName}>{th.name}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       <SectionTitle p={p}>Look</SectionTitle>
       {/* 0.6: the iOS style look is the only one, so the Liquid / Classic switch is gone. */}
       <>
@@ -138,6 +163,8 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
                 { value: 'calendar-battery', label: 'Calendar + battery', icon: 'calendar-outline' },
                 { value: 'clock-battery', label: 'Clock + battery', icon: 'time-outline' },
                 { value: 'calendar-clock', label: 'Calendar + clock', icon: 'calendar-number-outline' },
+                { value: 'month-clock', label: 'Month + clock', icon: 'calendar-clear-outline' },
+                { value: 'month-battery', label: 'Month + battery', icon: 'grid-outline' },
               ]}
             />
           ) : null}
@@ -146,7 +173,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
             <TodayWidgetList p={p} value={s.todayWidgets ?? []} onChange={(todayWidgets) => set({ todayWidgets })} />
           ) : null}
           <SwitchRow p={p} icon="file-tray-stacked-outline" title="App Library" subtitle="Swipe left past your last page, or up from home, to see every app sorted into groups" value={s.showAppLibrary ?? true} onChange={(showAppLibrary) => set({ showAppLibrary })} />
-          <SwitchRow p={p} icon="options-outline" title="Control Centre" subtitle="Swipe down on the right half of the home screen" value={s.controlCentre} onChange={(controlCentre) => set({ controlCentre })} />
+          <SwitchRow p={p} icon="options-outline" title="Quick Controls" subtitle={s.qcSwipeFrom === 'anywhere' ? 'Swipe down anywhere on the home screen' : 'Swipe down on the right half of the home screen'} value={s.controlCentre} onChange={(controlCentre) => set({ controlCentre })} />
           <Text style={{ color: p.textDim, fontSize: 12 }}>Long press an app for its menu, or long press empty space to edit the home screen. Icons wobble, you can drag one to a new spot (let go at the edge to move it to the next page), and the minus button takes it off.</Text>
       </>
       <Text style={{ color: p.textDim, fontSize: 12, marginTop: 8 }}>App icons. White squares and circles behind icons are swapped for a tile that suits the app.</Text>
@@ -172,6 +199,64 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
         ]}
       />
 
+      <SectionTitle p={p}>Quick Controls</SectionTitle>
+      <Text style={{ color: p.textDim, fontSize: 12, marginTop: 6 }}>Background</Text>
+      <Chips<Settings['qcBackground']>
+        p={p}
+        value={s.qcBackground ?? 'blur'}
+        onChange={(qcBackground) => set({ qcBackground })}
+        options={[
+          { value: 'blur', label: 'Glass', icon: 'water-outline' },
+          { value: 'dark', label: 'Dark', icon: 'moon-outline' },
+          { value: 'clear', label: 'Clear', icon: 'eye-outline' },
+        ]}
+      />
+      <Text style={{ color: p.textDim, fontSize: 12, marginTop: 8 }}>Tile style</Text>
+      <Chips<Settings['qcTiles']>
+        p={p}
+        value={s.qcTiles ?? 'glass'}
+        onChange={(qcTiles) => set({ qcTiles })}
+        options={[
+          { value: 'glass', label: 'Glass', icon: 'square-outline' },
+          { value: 'solid', label: 'Solid', icon: 'square' },
+        ]}
+      />
+      <Text style={{ color: p.textDim, fontSize: 12, marginTop: 8 }}>Swipe down from</Text>
+      <Chips<Settings['qcSwipeFrom']>
+        p={p}
+        value={s.qcSwipeFrom ?? 'right'}
+        onChange={(qcSwipeFrom) => set({ qcSwipeFrom })}
+        options={[
+          { value: 'right', label: 'Right half', icon: 'arrow-down-outline' },
+          { value: 'anywhere', label: 'Anywhere', icon: 'swap-vertical-outline' },
+        ]}
+      />
+      <Text style={{ color: p.textDim, fontSize: 12, marginTop: 8 }}>Custom controls. Tap to add or take off, up to 8.</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 8 }}>
+        {QC_EXTRAS.map((x) => {
+          const list = s.qcExtras ?? [];
+          const on = list.includes(x.id);
+          return (
+            <Pressable
+              key={x.id}
+              onPress={() => set({ qcExtras: on ? list.filter((y) => y !== x.id) : [...list, x.id].slice(0, 8) })}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: on ? p.accent : p.border, backgroundColor: on ? p.accent + '22' : 'transparent' }}
+              accessibilityState={{ selected: on }}
+            >
+              <Ionicons name={on ? 'checkmark-circle' : x.icon} size={16} color={on ? p.accent : p.textDim} />
+              <Text style={{ color: p.text, fontSize: 13 }}>{x.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {!controls.canWriteSettings() ? (
+        <Row p={p} icon="sunny-outline" title="Allow brightness and rotation" subtitle="Turn on Modify system settings for Orbit so the brightness slider and rotation lock work" onPress={() => controls.openWriteSettings()} right={<Ionicons name="chevron-forward" size={20} color={p.textDim} />} />
+      ) : null}
+      <Text style={{ color: p.textDim, fontSize: 12 }}>Android doesn't let apps switch Wi-Fi, mobile data, airplane mode or screen recording on and off, so those buttons open the phone's own setting or quick settings.</Text>
+
+      <SectionTitle p={p}>Weather</SectionTitle>
+      <WeatherSettings p={p} city={s.weatherCity ?? null} unit={s.weatherUnit ?? 'c'} onCity={(weatherCity) => set({ weatherCity })} onUnit={(weatherUnit) => set({ weatherUnit })} />
+
       <SectionTitle p={p}>Most used apps</SectionTitle>
       <SwitchRow p={p} icon="flame-outline" title="Suggestions widget" subtitle={(s.showTodayView ?? true) ? 'Your most used apps at the top of the Today view' : 'A row on page one that fills itself with the apps you open most'} value={s.showMostUsed} onChange={(showMostUsed) => set({ showMostUsed })} />
       <SwitchRow p={p} icon="add-circle-outline" title="Add often used apps to home" subtitle="Orbit puts an app you use a lot on your home pages by itself. If you take it off, it stays off." value={s.autoAddMostUsed} onChange={(autoAddMostUsed) => set({ autoAddMostUsed })} />
@@ -186,7 +271,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
         {mostUsed.length ? `Right now: ${mostUsed.slice(0, 5).map((a) => labelOf(a)).join(', ')}` : 'Open a few apps from Orbit and they show up here.'}
       </Text>
 
-      <SectionTitle p={p}>Notification dots</SectionTitle>
+      <SectionTitle p={p}>Notification badges</SectionTitle>
       <SwitchRow p={p} icon="notifications-outline" title="Dots on app icons" subtitle="A red dot on apps that have notifications waiting" value={s.notificationDots} onChange={(notificationDots) => set({ notificationDots })} />
       {s.notificationDots ? (
         <SwitchRow p={p} icon="keypad-outline" title="Show the number" subtitle="Shows how many, not only a dot" value={s.notificationCounts} onChange={(notificationCounts) => set({ notificationCounts })} />
@@ -322,7 +407,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       />
 
       <SectionTitle p={p}>About</SectionTitle>
-      <Row p={p} icon="planet-outline" title="Orbit launcher 0.7.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
+      <Row p={p} icon="planet-outline" title="Orbit launcher 0.8.0" subtitle={`${apps.length} apps · no ads, no analytics. Only the weather city you pick is sent to Open-Meteo.`} />
     </Sheet>
   );
 }
@@ -333,7 +418,82 @@ const liquidStyles = StyleSheet.create({
 });
 
 /** 0.7: which widgets the Today view shows, and in what order. */
+const THEMES: Array<{ name: string; wallpaper: SceneId; theme: Settings['theme']; accent: string }> = [
+  { name: 'Midnight', wallpaper: 'nebula', theme: 'dark', accent: '#0A84FF' },
+  { name: 'Aurora', wallpaper: 'aurora-lake', theme: 'dark', accent: '#BF5AF2' },
+  { name: 'Savanna', wallpaper: 'savanna', theme: 'dark', accent: '#FFD60A' },
+  { name: 'Lagoon', wallpaper: 'lagoon', theme: 'light', accent: '#64D2FF' },
+  { name: 'Dunes', wallpaper: 'dunes', theme: 'light', accent: '#FF9F0A' },
+  { name: 'Pines', wallpaper: 'pines', theme: 'light', accent: '#30D158' },
+];
+
+const QC_EXTRAS: Array<{ id: QcExtra; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = [
+  { id: 'camera', label: 'Camera', icon: 'camera-outline' },
+  { id: 'calculator', label: 'Calculator', icon: 'calculator-outline' },
+  { id: 'settings', label: 'Orbit settings', icon: 'settings-outline' },
+  { id: 'record', label: 'Screen record', icon: 'radio-button-on-outline' },
+  { id: 'notes', label: 'Notes', icon: 'create-outline' },
+  { id: 'focus', label: 'Mode and focus', icon: 'planet-outline' },
+  { id: 'notifications', label: 'Notifications', icon: 'notifications-outline' },
+  { id: 'alarm', label: 'Alarm', icon: 'alarm-outline' },
+];
+
+/** 0.8: pick the city for the weather widget. Uses Open-Meteo, which needs no account. */
+function WeatherSettings({ p, city, unit, onCity, onUnit }: { p: Palette; city: WeatherCity | null; unit: 'c' | 'f'; onCity: (c: WeatherCity | null) => void; onUnit: (u: 'c' | 'f') => void }) {
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<WeatherCity[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const search = async () => {
+    if (q.trim().length < 2) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await searchCities(q.trim());
+      setResults(r);
+      if (!r.length) setError('No places found with that name');
+    } catch {
+      setError("Couldn't reach the weather service. Check the internet and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View>
+      <Row p={p} icon="location-outline" title={city ? `${city.name}${city.country ? `, ${city.country}` : ''}` : 'No city yet'} subtitle={city ? 'Shown on the weather widget in the Today view' : 'Search for your city below'} right={city ? <Pressable onPress={() => onCity(null)} hitSlop={8}><Ionicons name="close-circle" size={20} color={p.textDim} /></Pressable> : undefined} />
+      <Field p={p} value={q} onChangeText={setQ} placeholder="Search for a city, then press enter" onSubmit={search} />
+      {busy ? <Text style={{ color: p.textDim, fontSize: 12, marginTop: 6 }}>Searching</Text> : null}
+      {error ? <Text style={{ color: p.textDim, fontSize: 12, marginTop: 6 }}>{error}</Text> : null}
+      {results.map((r) => (
+        <Row
+          key={`${r.lat},${r.lon}`}
+          p={p}
+          icon="pin-outline"
+          title={r.name}
+          subtitle={r.country}
+          onPress={() => {
+            onCity(r);
+            setResults([]);
+            setQ('');
+          }}
+        />
+      ))}
+      <Chips<'c' | 'f'>
+        p={p}
+        value={unit}
+        onChange={onUnit}
+        options={[
+          { value: 'c', label: 'Celsius' },
+          { value: 'f', label: 'Fahrenheit' },
+        ]}
+      />
+    </View>
+  );
+}
+
 const TODAY_WIDGETS: Array<{ id: TodayWidget; title: string; icon: React.ComponentProps<typeof Ionicons>['name'] }> = [
+  { id: 'weather', title: 'Weather', icon: 'partly-sunny-outline' },
+  { id: 'recent', title: 'Recently opened', icon: 'time-outline' },
   { id: 'suggestions', title: 'Suggestions', icon: 'flame-outline' },
   { id: 'smalls', title: 'Clock and battery', icon: 'time-outline' },
   { id: 'quick', title: 'Quick actions', icon: 'flashlight-outline' },

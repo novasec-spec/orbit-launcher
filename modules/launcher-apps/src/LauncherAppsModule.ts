@@ -1,6 +1,6 @@
 import { NativeModule, requireOptionalNativeModule } from 'expo';
 
-import type { DeviceInfo, LauncherAppsModuleEvents, NativeApp, NativeShortcut, NativeUsage } from './LauncherApps.types';
+import type { DeviceInfo, LauncherAppsModuleEvents, NativeApp, NativeShortcut, NativeUsage, NowPlaying } from './LauncherApps.types';
 
 declare class LauncherAppsModule extends NativeModule<LauncherAppsModuleEvents> {
   getInstalledApps(): Promise<NativeApp[]>;
@@ -45,6 +45,19 @@ declare class LauncherAppsModule extends NativeModule<LauncherAppsModuleEvents> 
   hasLockAccess(): boolean;
   lockScreen(): Promise<boolean>;
   openAccessibilitySettings(): Promise<boolean>;
+  /** 0.8: Quick Controls. */
+  getVolume(): number;
+  setVolume(level: number): boolean;
+  canWriteSettings(): boolean;
+  openWriteSettings(): Promise<boolean>;
+  getBrightness(): number;
+  setBrightness(level: number): boolean;
+  getAutoRotate(): boolean;
+  setAutoRotate(on: boolean): boolean;
+  getConnectivity(): { wifi: boolean | null; bluetooth: boolean | null; airplane: boolean };
+  getNowPlaying(): NowPlaying | null;
+  mediaControl(action: 'play' | 'pause' | 'toggle' | 'next' | 'previous'): boolean;
+  setSystemBars(hideStatus: boolean, hideNav: boolean): Promise<boolean>;
 }
 
 /**

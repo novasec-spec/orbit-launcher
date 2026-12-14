@@ -44,9 +44,21 @@ export const DEFAULT_SETTINGS: Settings = {
   drawerBackground: 'blur',
   showTodayView: true,
   showAppLibrary: true,
-  todayWidgets: ['suggestions', 'smalls', 'quick', 'opens', 'modefocus', 'notes'],
-  pageOneWidgets: 'calendar-battery',
+  todayWidgets: ['weather', 'recent', 'suggestions', 'smalls', 'quick', 'opens', 'modefocus', 'notes'],
+  pageOneWidgets: 'month-clock',
   reduceMotion: false,
+  setupDone: false,
+  hideStatusBar: false,
+  hideNavBar: false,
+  autoArrange: false,
+  blurEffect: true,
+  labelsFollowFontSize: true,
+  qcBackground: 'blur',
+  qcTiles: 'glass',
+  qcSwipeFrom: 'right',
+  qcExtras: ['camera', 'calculator', 'settings', 'record'],
+  weatherCity: null,
+  weatherUnit: 'c',
 };
 
 export const DEFAULT_MODES: Mode[] = [
@@ -101,6 +113,10 @@ export function migrate(saved: Partial<LauncherState> | null): LauncherState {
       },
       // 0.6: the iOS style look replaces the others, so every save uses it.
       look: 'liquid',
+      // First run of 0.8 on an older save: the new weather and recently opened widgets go on top of the Today view.
+      ...(saved.settings && saved.settings.setupDone === undefined && Array.isArray(saved.settings.todayWidgets)
+        ? { todayWidgets: ['weather' as const, 'recent' as const, ...saved.settings.todayWidgets.filter((w) => w !== 'weather' && w !== 'recent')] }
+        : {}),
     },
     autoAdded: saved.autoAdded ?? [],
     modes: (saved.modes ?? base.modes).map((m) => ({ ...base.modes[0], ...m, blockCategories: m.blockCategories ?? [] })),

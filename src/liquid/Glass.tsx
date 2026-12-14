@@ -60,7 +60,7 @@ export function GlassStage({ settings, children }: { settings: Settings; childre
   const target = useRef<ComponentRef<typeof View> | null>(null);
   const liquid = settings.look === 'liquid';
   const own = settings.wallpaper !== 'system';
-  const blur = liquid && own && !settings.lowEnd;
+  const blur = liquid && own && !settings.lowEnd && settings.blurEffect !== false;
   return (
     <Ctx.Provider value={{ target: blur ? target : null, blur, strength: settings.glass }}>
       {own ? (

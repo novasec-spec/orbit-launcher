@@ -33,3 +33,15 @@ export type NativeUsage = { pkg: string; foregroundMs: number; lastUsed: number 
 
 /** An app shortcut from the long press menu (0.4). */
 export type NativeShortcut = { id: string; label: string; longLabel: string | null; icon: string | null };
+
+/** 0.8: what is playing now, from Android's media sessions. */
+export type NowPlaying = {
+  pkg: string;
+  app: string;
+  title: string;
+  artist: string;
+  playing: boolean;
+  durationMs: number;
+  positionMs: number;
+  art: string | null;
+};

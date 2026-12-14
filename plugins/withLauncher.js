@@ -55,9 +55,12 @@ function addUsageStatsPermission(androidManifest) {
   manifest.$ = manifest.$ || {};
   manifest.$['xmlns:tools'] = manifest.$['xmlns:tools'] || 'http://schemas.android.com/tools';
   const perms = manifest['uses-permission'] || [];
-  const name = 'android.permission.PACKAGE_USAGE_STATS';
-  if (!perms.some((p) => p.$['android:name'] === name)) {
-    perms.push({ $: { 'android:name': name, 'tools:ignore': 'ProtectedPermissions' } });
+  // 0.8: WRITE_SETTINGS lets Quick Controls change brightness and auto rotate,
+  // once the user turns on "Modify system settings" for Orbit.
+  for (const name of ['android.permission.PACKAGE_USAGE_STATS', 'android.permission.WRITE_SETTINGS']) {
+    if (!perms.some((p) => p.$['android:name'] === name)) {
+      perms.push({ $: { 'android:name': name, 'tools:ignore': 'ProtectedPermissions' } });
+    }
   }
   manifest['uses-permission'] = perms;
   return androidManifest;

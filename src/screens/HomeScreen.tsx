@@ -39,6 +39,8 @@ type Props = {
   onControlCentre?: () => void;
   /** 0.6: open an App Library group as a folder. */
   onOpenGroup?: (g: LibraryGroup) => void;
+  /** 0.8: open Orbit settings (the weather widget uses it). */
+  onSettings?: () => void;
 };
 
 const DEV_PKGS = ['com.termux', 'host.exp.exponent', 'com.github.android'];
@@ -258,14 +260,24 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
   const cellWidth = width / s.columns;
   const perPage = s.columns * s.rows;
 
-  const homeItems = useMemo(
-    () =>
-      state.home.filter((h) => {
-        if (h.type === 'folder') return !!state.folders[h.ref];
-        return appMap.has(h.ref) && isVisible(h.ref);
-      }),
-    [state.home, state.folders, appMap, isVisible]
-  );
+  const homeItems = useMemo(() => {
+    const placed = state.home.filter((h) => {
+      if (h.type === 'folder') return !!state.folders[h.ref];
+      return appMap.has(h.ref) && isVisible(h.ref);
+    });
+    if (!s.autoArrange) return placed;
+    // 0.8: Auto arrange. Folders first, then every app not in the dock or a folder, A to Z.
+    // New installs show up by themselves. Turning it off brings back the hand-made layout.
+    const folders = placed.filter((h) => h.type === 'folder');
+    const taken = new Set<string>(state.dock);
+    for (const f of folders) for (const k of state.folders[f.ref]?.apps ?? []) taken.add(k);
+    const ids = new Map(placed.filter((h) => h.type === 'app').map((h) => [h.ref, h.id]));
+    const rest = visibleApps
+      .filter((a) => !taken.has(a.key))
+      .sort((a, b) => labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' }))
+      .map((a): HomeItem => ({ id: ids.get(a.key) ?? `auto-${a.key}`, type: 'app', ref: a.key }));
+    return [...folders, ...rest];
+  }, [state.home, state.folders, state.dock, appMap, isVisible, s.autoArrange, visibleApps, labelOf]);
   const openNotesAll = state.notes.filter((n) => !n.done);
   // 0.3: "Most used" row on page one (Liquid look).
   const mostCount = Math.min(s.columns, 5);
@@ -330,6 +342,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
   const onGesture = props.onGesture;
   const onControlCentre = props.onControlCentre;
   const ccOn = liquid && s.controlCentre && !!onControlCentre;
+  const qcAnywhere = s.qcSwipeFrom === 'anywhere';
   const maxTouches = useRef(1);
   const offsetRef = useRef(offset);
   offsetRef.current = offset;
@@ -354,12 +367,12 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
           if (g.x0 < 28 && g.dx > 50 && Math.abs(g.dx) > Math.abs(g.dy)) return onGesture('swipeLeftEdge');
           if (Math.abs(g.dy) < 50) return;
           if (g.dy < 0) onGesture(maxTouches.current >= 2 ? 'twoFingerUp' : 'swipeUp');
-          else if (ccOn && g.x0 > width * 0.55) onControlCentre!();
+          else if (ccOn && (qcAnywhere || g.x0 > width * 0.55)) onControlCentre!();
           else onGesture('swipeDown');
         },
         onPanResponderTerminationRequest: () => true,
       }),
-    [onGesture, ccOn, onControlCentre, width]
+    [onGesture, ccOn, onControlCentre, width, qcAnywhere]
   );
 
   const onEmptyLongPress = useCallback(() => {
@@ -560,7 +573,7 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
       >
         {today ? (
           <View key="today" style={{ width, height: pagerH || undefined, flex: pagerH ? undefined : 1 }}>
-            <TodayView onSearch={props.onSearch} onNotes={props.onNotes} onModes={props.onModes} onFocus={props.onFocus} onAppLongPress={(a) => props.onAppLongPress(a)} bottomInset={8} />
+            <TodayView onSearch={props.onSearch} onNotes={props.onNotes} onModes={props.onModes} onFocus={props.onFocus} onAppLongPress={(a) => props.onAppLongPress(a)} onSettings={props.onSettings} bottomInset={8} />
           </View>
         ) : null}
         {pages.map((items, i) => (
