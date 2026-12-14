@@ -46,7 +46,7 @@ const ClassicGlyph = memo(function ClassicGlyph({ app, size }: { app: AppEntry; 
 /** Corner radius ratio close to a continuous-corner rounded square. */
 export const SQUIRCLE = 0.2237;
 
-/** Glossy rounded-square icon used by the Liquid look. */
+/** Rounded-square icon in the iOS style (0.6; glossy in 0.2 to 0.5). */
 export const LiquidGlyph = memo(function LiquidGlyph({ app, size }: { app: AppEntry; size: number }) {
   // 0.5: the same icon style setting cleans up white plates in this look too.
   const style = useContext(ClassicIconContext);
@@ -74,15 +74,8 @@ export const LiquidGlyph = memo(function LiquidGlyph({ app, size }: { app: AppEn
         ) : uri ? (
           <Image source={{ uri }} style={{ width: size, height: size }} fadeDuration={0} />
         ) : null}
-        <LinearGradient
-          colors={['rgba(255,255,255,0.34)', 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0)']}
-          locations={[0, 0.42, 0.6]}
-          start={{ x: 0.3, y: 0 }}
-          end={{ x: 0.6, y: 1 }}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)', borderBottomColor: 'rgba(0,0,0,0.08)' }]} />
+        {/* 0.6: iOS style icons are flat, so no gloss or bright rim, only a faint edge. */}
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.12)' }]} />
       </View>
     </View>
   );
@@ -195,8 +188,8 @@ function LiquidAppIcon({ app, label, size, showLabel, labelColor, onWallpaper, l
         <Badges app={app} locked={locked} mindful={mindful} />
         {jiggle && onRemove ? (
           <Pressable onPress={onRemove} hitSlop={10} style={styles.remove} accessibilityLabel={`Remove ${label}`}>
-            <Glass radius={12} tone="dark" style={styles.removeInner}>
-              <Ionicons name="remove" size={16} color="#fff" />
+            <Glass radius={12} tone="dark" plain thick style={styles.removeInner}>
+              <Ionicons name="remove" size={18} color="#fff" />
             </Glass>
           </Pressable>
         ) : null}
@@ -252,7 +245,7 @@ export const LiquidFolderIcon = memo(function LiquidFolderIcon({ folder, apps, s
       accessibilityLabel={`Folder ${folder.name}`}
     >
       <Animated.View style={{ transform: [{ scale }, { rotate }] }}>
-        <Glass radius={size * SQUIRCLE} style={{ width: size, height: size, padding: pad, flexDirection: 'row', flexWrap: 'wrap', gap }}>
+        <Glass radius={size * SQUIRCLE} plain style={{ width: size, height: size, padding: pad, flexDirection: 'row', flexWrap: 'wrap', gap }}>
           {apps.slice(0, 9).map((a) => (
             <LiquidGlyph key={a.key} app={a} size={mini} />
           ))}
@@ -301,10 +294,11 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', right: -4, bottom: -4, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 9, width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
   newDot: { position: 'absolute', right: -2, top: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: '#4ADE80', borderWidth: 1.5, borderColor: '#0B1020' },
   center: { alignItems: 'center', justifyContent: 'center' },
-  liquidShadow: { elevation: 6, shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, backgroundColor: 'rgba(0,0,0,0.04)' },
-  liquidLabel: { fontSize: 12, fontWeight: '500', letterSpacing: 0.1, marginTop: 6 },
-  liquidOnWall: { color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
-  remove: { position: 'absolute', left: -7, top: -7 },
+  // 0.6: iOS style: no heavy drop shadow under icons, regular weight labels.
+  liquidShadow: {},
+  liquidLabel: { fontSize: 12, fontWeight: '400', letterSpacing: 0, marginTop: 5 },
+  liquidOnWall: { color: '#FFFFFF', textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 0.5 }, textShadowRadius: 2 },
+  remove: { position: 'absolute', left: -8, top: -8 },
   removeInner: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   notifDot: { position: 'absolute', right: -2, top: -2, width: 12, height: 12, borderRadius: 6, backgroundColor: '#FF3B30', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.9)' },
   notifCount: { position: 'absolute', right: -6, top: -6, minWidth: 19, height: 19, borderRadius: 10, backgroundColor: '#FF3B30', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.9)' },

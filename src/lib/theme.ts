@@ -47,8 +47,9 @@ export function makePalette(dark: boolean, accent: string, liquid = false): Pale
   if (!liquid) return { ...base, liquid };
   // Liquid: see-through sheets with a frosted tint, softer scrim.
   return dark
-    ? { ...base, liquid, sheet: 'rgba(28,30,40,0.9)', surfaceStrong: 'rgba(16,18,26,0.9)', border: 'rgba(255,255,255,0.18)', scrim: 'rgba(0,0,0,0.25)' }
-    : { ...base, liquid, sheet: 'rgba(250,250,255,0.92)', surfaceStrong: 'rgba(246,247,252,0.92)', border: 'rgba(255,255,255,0.6)', scrim: 'rgba(0,0,0,0.18)' };
+    ? // 0.6: iOS style system greys for sheets and lists.
+      { ...base, liquid, sheet: 'rgba(28,28,30,0.96)', surfaceStrong: 'rgba(18,18,20,0.94)', border: 'rgba(84,84,88,0.6)', scrim: 'rgba(0,0,0,0.3)', accent: base.accent }
+    : { ...base, liquid, sheet: 'rgba(242,242,247,0.97)', surfaceStrong: 'rgba(242,242,247,0.95)', border: 'rgba(60,60,67,0.29)', scrim: 'rgba(0,0,0,0.2)' };
 }
 
 export function usePalette(settings: Settings, accentOverride?: string): Palette {

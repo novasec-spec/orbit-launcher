@@ -86,10 +86,13 @@ type GlassProps = {
   /** Extra opacity for panels that hold text, like Control Centre. */
   thick?: boolean;
   pointerEvents?: 'auto' | 'none' | 'box-none' | 'box-only';
+  /** 0.6: iOS style material: blur and tint only, no sheen or bright rim. */
+  plain?: boolean;
 };
 
 /** A rounded glass panel: blur (when possible), tint, a light sheen on top and a bright rim. */
-export function Glass({ radius = 28, style, children, tone = 'light', thick, pointerEvents }: GlassProps) {
+// 0.6: plain (iOS material) is now the default everywhere; pass plain={false} for the 0.2 to 0.5 sheen.
+export function Glass({ radius = 28, style, children, tone = 'light', thick, pointerEvents, plain = true }: GlassProps) {
   const { target, blur, strength } = useGlass();
   const k = Math.max(0.2, Math.min(1, strength));
   const tint = tone === 'dark' ? `rgba(12,14,22,${(thick ? 0.5 : 0.28) + (blur ? 0 : 0.12)})` : `rgba(255,255,255,${(thick ? 0.2 : 0.12) + (blur ? 0 : 0.06)})`;
@@ -105,6 +108,7 @@ export function Glass({ radius = 28, style, children, tone = 'light', thick, poi
         />
       ) : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} pointerEvents="none" />
+      {plain ? null : (
       <LinearGradient
         colors={['rgba(255,255,255,0.32)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0)']}
         locations={[0, 0.35, 0.7]}
@@ -113,7 +117,10 @@ export function Glass({ radius = 28, style, children, tone = 'light', thick, poi
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: 1, borderColor: 'rgba(255,255,255,0.32)', borderBottomColor: 'rgba(255,255,255,0.12)' }]} />
+      )}
+      {plain ? null : (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: 1, borderColor: 'rgba(255,255,255,0.32)', borderBottomColor: 'rgba(255,255,255,0.12)' }]} />
+      )}
       {children}
     </View>
   );

@@ -103,9 +103,8 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       )}
 
       <SectionTitle p={p}>Look</SectionTitle>
-      <Chips p={p} value={s.look} onChange={(look) => set({ look })} options={[{ value: 'liquid', label: 'Liquid glass', icon: 'water-outline' }, { value: 'classic', label: 'Classic', icon: 'grid-outline' }]} />
-      {s.look === 'liquid' ? (
-        <>
+      {/* 0.6: the iOS style look is the only one, so the Liquid / Classic switch is gone. */}
+      <>
           <Text style={{ color: p.textDim, fontSize: 12, marginTop: 6 }}>Wallpaper. Orbit's own wallpapers let the glass blur properly. With your phone's wallpaper the glass is frosted instead.</Text>
           <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', paddingVertical: 10 }}>
             <Pressable onPress={() => set({ wallpaper: 'system' })} style={[liquidStyles.wp, { borderColor: s.wallpaper === 'system' ? p.accent : p.border, alignItems: 'center', justifyContent: 'center', backgroundColor: p.dark ? '#ffffff10' : '#00000008' }]} accessibilityLabel="Phone wallpaper">
@@ -129,11 +128,12 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
           </View>
           <SwitchRow p={p} icon="swap-horizontal-outline" title="Slide wallpaper with pages" subtitle="The picture wallpapers move a little as you swipe between home pages" value={s.parallax} onChange={(parallax) => set({ parallax })} />
           <Stepper p={p} icon="water-outline" title="Glass strength" value={s.glass} min={0.2} max={1} step={0.1} format={(v) => `${Math.round(v * 100)}%`} onChange={(glass) => set({ glass })} />
-          <SwitchRow p={p} icon="apps-outline" title="Widgets on page one" subtitle="Time, date, battery, mode and focus" value={s.showWidgets} onChange={(showWidgets) => set({ showWidgets })} />
+          <SwitchRow p={p} icon="apps-outline" title="Widgets on page one" subtitle="Calendar and battery widgets at the top of page one" value={s.showWidgets} onChange={(showWidgets) => set({ showWidgets })} />
+          <SwitchRow p={p} icon="today-outline" title="Today view" subtitle="Swipe right from page one for the time, search, suggestions, notes and focus" value={s.showTodayView ?? true} onChange={(showTodayView) => set({ showTodayView })} />
+          <SwitchRow p={p} icon="file-tray-stacked-outline" title="App Library" subtitle="Swipe left past your last page, or up from home, to see every app sorted into groups" value={s.showAppLibrary ?? true} onChange={(showAppLibrary) => set({ showAppLibrary })} />
           <SwitchRow p={p} icon="options-outline" title="Control Centre" subtitle="Swipe down on the right half of the home screen" value={s.controlCentre} onChange={(controlCentre) => set({ controlCentre })} />
-          <Text style={{ color: p.textDim, fontSize: 12 }}>Long press empty space to edit the home screen. Icons wobble, you can drag one to a new spot (let go at the edge to move it to the next page), and the minus button takes it off.</Text>
-        </>
-      ) : null}
+          <Text style={{ color: p.textDim, fontSize: 12 }}>Long press an app for its menu, or long press empty space to edit the home screen. Icons wobble, you can drag one to a new spot (let go at the edge to move it to the next page), and the minus button takes it off.</Text>
+      </>
       <Text style={{ color: p.textDim, fontSize: 12, marginTop: 8 }}>App icons. White squares and circles behind icons are swapped for a tile that suits the app.</Text>
       <Chips<ClassicIconStyle>
         p={p}
@@ -158,9 +158,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       />
 
       <SectionTitle p={p}>Most used apps</SectionTitle>
-      {s.look === 'liquid' ? (
-        <SwitchRow p={p} icon="flame-outline" title="Most used row" subtitle="A row on page one that fills itself with the apps you open most" value={s.showMostUsed} onChange={(showMostUsed) => set({ showMostUsed })} />
-      ) : null}
+      <SwitchRow p={p} icon="flame-outline" title="Suggestions widget" subtitle={(s.showTodayView ?? true) ? 'Your most used apps at the top of the Today view' : 'A row on page one that fills itself with the apps you open most'} value={s.showMostUsed} onChange={(showMostUsed) => set({ showMostUsed })} />
       <SwitchRow p={p} icon="add-circle-outline" title="Add often used apps to home" subtitle="Orbit puts an app you use a lot on your home pages by itself. If you take it off, it stays off." value={s.autoAddMostUsed} onChange={(autoAddMostUsed) => set({ autoAddMostUsed })} />
       {hasNative ? (
         usageAccess ? (
@@ -308,7 +306,7 @@ export function SettingsScreen({ visible, onClose, p, pick }: { visible: boolean
       />
 
       <SectionTitle p={p}>About</SectionTitle>
-      <Row p={p} icon="planet-outline" title="Orbit launcher 0.5.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
+      <Row p={p} icon="planet-outline" title="Orbit launcher 0.6.0" subtitle={`${apps.length} apps · no analytics, nothing leaves your phone`} />
     </Sheet>
   );
 }

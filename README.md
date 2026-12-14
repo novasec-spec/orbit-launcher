@@ -2,6 +2,18 @@
 
 Your own Android home screen, built with Expo SDK 58, React Native 0.88 and TypeScript. Ionicons everywhere, no emoji in the UI. The full feature spec lives in the "Orbit Launcher spec" Claude Doc.
 
+## New in 0.6: an iOS style look, now the only look
+
+iOS is used as a style reference only: no Apple icons, wallpapers or artwork are included.
+
+- **Flat rounded-square icons** with small labels, a plain frosted dock and a small Search pill above it. Page dots show while you swipe.
+- **Rows spread evenly** down each page, with two small widgets (calendar day and battery ring) at the top of page one.
+- **Today view.** Swipe right from page one for the date and time, a search field, a Suggestions widget with your most used apps, mode and focus, and notes.
+- **App Library.** Swipe left past your last page, or swipe up, to see every app sorted into groups. Tap a group's small icons to see all of it, or the search field for the A to Z list.
+- **iOS style app menu.** Long press an app for its shortcuts, Edit Home Screen, Add or Remove from Home Screen and Dock, App Info, More Options and Uninstall.
+- **Spotlight style search** with a Cancel button, and folders that open as a frosted card.
+- The Liquid / Classic switch is gone. Older saves move to the new look. The Classic code is still in the project but can't be reached from Settings.
+
 ## New in 0.5: cleaner Liquid icons, a solid drawer and drag and drop
 
 - **Liquid glass icons without white tiles.** White squares and circles behind app icons (common on vivo and other phones) are swapped for a tile that suits the app, in the Liquid look too. Settings > Look > App icons picks Tinted tiles, Colour tiles or As the app made it, for both looks.

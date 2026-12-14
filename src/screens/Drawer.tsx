@@ -252,13 +252,14 @@ export function Drawer({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
       <View style={[styles.root, { backgroundColor: (s.drawerBackground ?? 'blur') === 'glass' ? p.surfaceStrong : p.dark ? '#0D0F17' : '#F4F5FA', paddingTop: insets.top + 8, paddingBottom: insets.bottom }]}>
         <DrawerBackdrop s={s} dark={p.dark} />
-        <View style={[styles.searchBox, { borderColor: p.border, backgroundColor: p.dark ? '#ffffff10' : '#00000008' }]}>
-          <Ionicons name={vault ? 'key-outline' : 'search'} size={20} color={p.textDim} />
+        <View style={p.liquid ? styles.iosSearchRow : undefined}>
+        <View style={[styles.searchBox, { borderColor: p.border, backgroundColor: p.dark ? '#ffffff10' : '#00000008' }, p.liquid && [styles.iosSearch, { backgroundColor: p.dark ? 'rgba(118,118,128,0.24)' : 'rgba(118,118,128,0.12)' }]]}>
+          <Ionicons name={vault ? 'key-outline' : 'search'} size={p.liquid ? 17 : 20} color={p.textDim} />
           <TextInput
             ref={input}
             value={q}
             onChangeText={setQ}
-            placeholder={vault ? 'Private apps' : `Search ${pool.length} apps or type a command`}
+            placeholder={vault ? 'Private apps' : p.liquid ? 'Search' : `Search ${pool.length} apps or type a command`}
             placeholderTextColor={p.textDim}
             style={[styles.searchInput, textStyle]}
             autoCorrect={false}
@@ -284,6 +285,13 @@ export function Drawer({
               <Ionicons name="options-outline" size={20} color={p.textDim} />
             </Pressable>
           )}
+        </View>
+        {p.liquid ? (
+          // 0.6: iOS style Cancel beside the search field.
+          <Pressable onPress={close} hitSlop={8} accessibilityLabel="Cancel">
+            <Text style={{ color: p.accent, fontSize: 16 }}>Cancel</Text>
+          </Pressable>
+        ) : null}
         </View>
 
         {q.trim() ? (
@@ -348,6 +356,7 @@ export function Drawer({
               <Text style={[styles.hint, { color: p.textDim }]}>Try: {COMMAND_HINTS.join('  ·  ')}</Text>
             ) : null}
 
+            {!vault && suggestions.length > 0 && p.liquid ? <Text style={[styles.iosTitle, { color: p.text }]}>Suggestions</Text> : null}
             {!vault && suggestions.length > 0 ? (
               <View style={[styles.suggest, { borderColor: p.border }]}>
                 {suggestions.map((a) => (
@@ -454,6 +463,9 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 14, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, height: 50 },
   searchInput: { flex: 1, fontSize: 16, paddingVertical: 0 },
+  iosSearchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 16 },
+  iosSearch: { flex: 1, height: 38, borderRadius: 11, borderWidth: 0, paddingHorizontal: 10, gap: 6 },
+  iosTitle: { fontSize: 20, fontWeight: '700', paddingHorizontal: 18, marginTop: 14 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, paddingVertical: 10 },
   resultTitle: { fontSize: 16 },
   cmdIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

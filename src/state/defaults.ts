@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   vaultPhrase: 'vault',
   gestures: {
     swipeUp: { type: 'drawer' },
-    swipeDown: { type: 'notifications' },
+    swipeDown: { type: 'search' },
     doubleTap: { type: 'search' },
     swipeLeftEdge: { type: 'notes' },
     twoFingerUp: { type: 'settings' },
@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS: Settings = {
   notificationDots: true,
   notificationCounts: true,
   drawerBackground: 'blur',
+  showTodayView: true,
+  showAppLibrary: true,
 };
 
 export const DEFAULT_MODES: Mode[] = [
@@ -86,7 +88,16 @@ export function migrate(saved: Partial<LauncherState> | null): LauncherState {
       ...(saved.settings && saved.settings.look === undefined ? { columns: 4, rows: 6 } : {}),
       // First run of 0.3 on an older save: swap the old gradient default for the new scenic one.
       ...(saved.settings && saved.settings.showMostUsed === undefined && (saved.settings.wallpaper ?? 'aurora') === 'aurora' ? { wallpaper: 'aurora-lake' as const } : {}),
-      gestures: { ...base.settings.gestures, ...(saved.settings?.gestures ?? {}) },
+      gestures: {
+        ...base.settings.gestures,
+        ...(saved.settings?.gestures ?? {}),
+        // First run of 0.6: swipe down opens search, as on an iPhone, unless it was set to something other than the old default.
+        ...(saved.settings && saved.settings.showAppLibrary === undefined && (saved.settings.gestures?.swipeDown?.type ?? 'notifications') === 'notifications'
+          ? { swipeDown: { type: 'search' as const } }
+          : {}),
+      },
+      // 0.6: the iOS style look replaces the others, so every save uses it.
+      look: 'liquid',
     },
     autoAdded: saved.autoAdded ?? [],
     modes: (saved.modes ?? base.modes).map((m) => ({ ...base.modes[0], ...m, blockCategories: m.blockCategories ?? [] })),

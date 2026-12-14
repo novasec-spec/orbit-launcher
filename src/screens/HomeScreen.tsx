@@ -1,18 +1,29 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, FolderIcon, LiquidFolderIcon } from '../components/AppIcon';
 import { HomeHeader } from '../components/HomeHeader';
 import { Glass, wallpaperScroll } from '../liquid/Glass';
-import { LiquidMostUsed, LiquidNotes, LiquidWidgets } from '../liquid/Widgets';
+import { IOSWidgets, LiquidMostUsed, LiquidNotes } from '../liquid/Widgets';
+import { AppLibrary } from '../liquid/AppLibrary';
+import { TodayView } from '../liquid/TodayView';
+import type { LibraryGroup } from '../lib/library';
 import { suggest } from '../lib/search';
 import { wallpaperText } from '../lib/theme';
 import { useStore } from '../state/store';
 import type { AppEntry, GestureName, HomeItem } from '../types';
 
-export type HomeHandle = { resetToFirstPage: () => void; stopEditing: () => void; isEditing: () => boolean };
+export type HomeHandle = {
+  resetToFirstPage: () => void;
+  stopEditing: () => void;
+  isEditing: () => boolean;
+  /** 0.6: scroll to the App Library page. False when it is turned off. */
+  openLibrary: () => boolean;
+  /** 0.6: start editing the home screen (from an app's menu). */
+  startEditing: () => void;
+};
 
 type Props = {
   onGesture: (g: GestureName) => void;
@@ -26,6 +37,8 @@ type Props = {
   onFocus: () => void;
   /** Liquid look: swipe down on the right half. */
   onControlCentre?: () => void;
+  /** 0.6: open an App Library group as a folder. */
+  onOpenGroup?: (g: LibraryGroup) => void;
 };
 
 const DEV_PKGS = ['com.termux', 'host.exp.exponent', 'com.github.android'];
@@ -117,17 +130,62 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const pager = useRef<ScrollViewInstance>(null);
-  const [page, setPage] = useState(0);
   const lastTap = useRef(0);
 
-  useImperativeHandle(ref, () => ({
-    resetToFirstPage: () => {
-      pager.current?.scrollTo({ x: 0, animated: true });
-      setPage(0);
+  // 0.6: a Today page can sit before page one and an App Library page after
+  // the last one. `page` is the pager's own index, so page one is `offset`.
+  const today = liquid && (s.showTodayView ?? true);
+  const library = liquid && (s.showAppLibrary ?? true);
+  const offset = today ? 1 : 0;
+  const [page, setPage] = useState(offset);
+  const pageRef = useRef(offset);
+  const libraryIndexRef = useRef(-1);
+  const goPage = useCallback(
+    (i: number, animated = true) => {
+      pager.current?.scrollTo({ x: i * width, animated });
+      if (!animated) wallpaperScroll.setValue(i * width);
+      pageRef.current = i;
+      setPage(i);
     },
+    [width]
+  );
+
+  useImperativeHandle(ref, () => ({
+    resetToFirstPage: () => goPage(offset),
     stopEditing: () => setEditing(false),
     isEditing: () => editingRef.current,
+    openLibrary: () => {
+      if (!library || libraryIndexRef.current < 0) return false;
+      setEditing(false);
+      goPage(libraryIndexRef.current);
+      return true;
+    },
+    startEditing: () => {
+      if (pageRef.current < offset || pageRef.current === libraryIndexRef.current) goPage(offset);
+      setEditing(true);
+    },
   }));
+
+  // Start on page one, and go back to it when the Today page is turned on or off.
+  const placed = useRef(false);
+  useEffect(() => {
+    placed.current = false;
+    const t = setTimeout(() => {
+      goPage(offset, false);
+      placed.current = true;
+    }, 60);
+    return () => clearTimeout(t);
+  }, [offset, goPage]);
+
+  // 0.6: dots show while you swipe between pages; otherwise the Search pill.
+  const [swiping, setSwiping] = useState(false);
+  const swipeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Sizes measured on screen: the pager, each page's grid, and the bar with the dock.
+  const [pagerH, setPagerH] = useState(0);
+  const [bottomH, setBottomH] = useState(0);
+  const [gridH, setGridH] = useState<Record<number, number>>({});
+  const setGridHeight = (i: number, h: number) =>
+    setGridH((g) => (Math.abs((g[i] ?? 0) - h) < 1 ? g : { ...g, [i]: h }));
 
   const iconSize = Math.round(Math.min(liquid ? 66 : 64, (width / s.columns) * (liquid ? 0.64 : 0.62)) * s.iconScale);
   const cellWidth = width / s.columns;
@@ -144,22 +202,51 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
   const openNotesAll = state.notes.filter((n) => !n.done);
   // 0.3: "Most used" row on page one (Liquid look).
   const mostCount = Math.min(s.columns, 5);
-  const showMost = liquid && s.showMostUsed && mostUsed.length > 0;
-  // Liquid: widgets, notes and the Most used row live on page one and take some of its rows.
-  const firstCap = liquid
-    ? Math.max(
-        s.columns,
-        perPage -
-          (s.showWidgets ? 3 : 0) * s.columns -
-          (s.showNotesCard && openNotesAll.length > 0 ? 1 : 0) * s.columns -
-          (showMost ? 1 : 0) * s.columns
-      )
-    : perPage;
+  // 0.6: with the Today view on, Most used and notes live there instead of page one.
+  const showMost = liquid && s.showMostUsed && mostUsed.length > 0 && !today;
+  const notesOnPageOne = s.showNotesCard && openNotesAll.length > 0 && !today;
+  // Liquid: widgets (two rows, like iOS small widgets), notes and the Most used row
+  // live on page one and take some of its rows.
+  const firstRows = liquid
+    ? Math.max(1, s.rows - (s.showWidgets ? 2 : 0) - (notesOnPageOne ? 1 : 0) - (showMost ? 1 : 0))
+    : s.rows;
+  const firstCap = liquid ? firstRows * s.columns : perPage;
+  const minCell = iconSize + (s.showLabels ? 26 : 10);
+  const cellHeight = (pageIndex: number) => {
+    const h = gridH[pageIndex];
+    const rowsOn = pageIndex === 0 ? firstRows : s.rows;
+    return h ? Math.max(minCell, Math.floor((h - 8) / rowsOn)) : minCell;
+  };
   const pages = useMemo(() => {
     const out: HomeItem[][] = [homeItems.slice(0, firstCap)];
     for (let i = firstCap; i < homeItems.length; i += perPage) out.push(homeItems.slice(i, i + perPage));
     return out;
   }, [homeItems, perPage, firstCap]);
+  const libraryIndex = library ? offset + pages.length : -1;
+  libraryIndexRef.current = libraryIndex;
+
+  // 0.6: the dock and the Search pill slide away on the Today and App Library pages, as on iOS.
+  const barShift = useMemo(() => {
+    if (!liquid) return null;
+    const H = 260;
+    const inR: number[] = [];
+    const outR: number[] = [];
+    if (today) {
+      inR.push(0, width);
+      outR.push(H, 0);
+    }
+    if (library) {
+      const L = libraryIndex * width;
+      if (!inR.length) {
+        inR.push(0);
+        outR.push(0);
+      }
+      inR.push(Math.max(inR[inR.length - 1], L - width), L);
+      outR.push(0, H);
+    }
+    if (inR.length < 2) return null;
+    return wallpaperScroll.interpolate({ inputRange: inR, outputRange: outR, extrapolate: 'clamp' });
+  }, [liquid, today, library, libraryIndex, width]);
 
   const dockApps = useMemo(() => mode.dock.map((k) => appMap.get(k)).filter((a): a is AppEntry => !!a && !state.hidden.includes(a.key)), [mode.dock, appMap, state.hidden]);
   const suggestions = useMemo(() => {
@@ -177,6 +264,8 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
   const onControlCentre = props.onControlCentre;
   const ccOn = liquid && s.controlCentre && !!onControlCentre;
   const maxTouches = useRef(1);
+  const offsetRef = useRef(offset);
+  offsetRef.current = offset;
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -188,6 +277,8 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         },
         onMoveShouldSetPanResponderCapture: (_e, g) => {
           if (editingRef.current) return false;
+          // 0.6: the Today and App Library pages scroll up and down themselves.
+          if (pageRef.current < offsetRef.current || pageRef.current === libraryIndexRef.current) return false;
           const vertical = Math.abs(g.dy) > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4;
           const edge = g.x0 < 28 && g.dx > 16 && Math.abs(g.dx) > Math.abs(g.dy);
           return vertical || edge;
@@ -235,12 +326,15 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
     if (!other || other.id === item.id) return;
     tap('select');
     dispatch({ type: 'MOVE_HOME_TO', id: item.id, targetId: other.id });
-    if (goTo !== pageIndex) {
-      pager.current?.scrollTo({ x: goTo * width, animated: true });
-      setPage(goTo);
-    }
+    if (goTo !== pageIndex) goPage(goTo + offset);
   };
 
+  // 0.6: each cell has a fixed height, so rows spread down the page evenly as on iOS.
+  const cellBox = (item: HomeItem, pageIndex: number, key?: string) => (
+    <View key={key} style={{ width: cellWidth, height: cellHeight(pageIndex), alignItems: 'center', justifyContent: 'center' }}>
+      {renderItem(item)}
+    </View>
+  );
   const renderCell = (item: HomeItem, index: number, items: HomeItem[], pageIndex: number) =>
     liquid && editing ? (
       <DragCell
@@ -254,8 +348,10 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         onLift={() => tap('medium')}
         onDrop={(to, edge) => dropItem(item, pageIndex, to, edge)}
       >
-        {renderItem(item)}
+        {cellBox(item, pageIndex)}
       </DragCell>
+    ) : liquid ? (
+      cellBox(item, pageIndex, item.id)
     ) : (
       renderItem(item)
     );
@@ -319,13 +415,13 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
       {liquid && editing ? (
         <View style={styles.editBar}>
           <Pressable onPress={() => { tap(); props.onMenu(); }} accessibilityLabel="Add or change">
-            <Glass radius={18} style={styles.editPill}>
+            <Glass radius={18} plain style={styles.editPill}>
               <Ionicons name="add" size={18} color="#fff" />
               <Text style={styles.editText}>Add</Text>
             </Glass>
           </Pressable>
           <Pressable onPress={() => { tap(); setEditing(false); }} accessibilityLabel="Done editing">
-            <Glass radius={18} style={styles.editPill}>
+            <Glass radius={18} plain style={styles.editPill}>
               <Text style={[styles.editText, { fontWeight: '700' }]}>Done</Text>
             </Glass>
           </Pressable>
@@ -376,86 +472,131 @@ export const HomeScreen = forwardRef<HomeHandle, Props>(function HomeScreen(prop
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+        contentOffset={{ x: offset * width, y: 0 }}
+        onLayout={(e) => setPagerH(e.nativeEvent.layout.height)}
+        onScrollBeginDrag={() => {
+          if (swipeTimer.current) clearTimeout(swipeTimer.current);
+          setSwiping(true);
+        }}
+        onMomentumScrollEnd={(e) => {
+          const i = Math.round(e.nativeEvent.contentOffset.x / width);
+          pageRef.current = i;
+          setPage(i);
+          if (swipeTimer.current) clearTimeout(swipeTimer.current);
+          swipeTimer.current = setTimeout(() => setSwiping(false), 1100);
+        }}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: wallpaperScroll } } }], { useNativeDriver: true })}
         scrollEventThrottle={16}
         scrollEnabled={!editing}
         style={{ flex: 1 }}
       >
+        {today ? (
+          <View key="today" style={{ width, height: pagerH || undefined, flex: pagerH ? undefined : 1 }}>
+            <TodayView onSearch={props.onSearch} onNotes={props.onNotes} onModes={props.onModes} onFocus={props.onFocus} onAppLongPress={(a) => props.onAppLongPress(a)} bottomInset={8} />
+          </View>
+        ) : null}
         {pages.map((items, i) => (
-          <Pressable key={i} style={{ width, flex: 1 }} onPress={onEmptyPress} onLongPress={onEmptyLongPress} delayLongPress={400}>
+          <Pressable
+            key={i}
+            style={{ width, height: liquid && pagerH ? pagerH : undefined, flex: liquid && pagerH ? undefined : 1, paddingBottom: liquid ? bottomH : 0 }}
+            onPress={onEmptyPress}
+            onLongPress={onEmptyLongPress}
+            delayLongPress={400}
+          >
             {liquid && i === 0 ? (
               <>
-                {s.showWidgets ? <LiquidWidgets onModePress={props.onModes} onFocusPress={props.onFocus} /> : <View style={{ height: 12 }} />}
+                {s.showWidgets ? <IOSWidgets /> : <View style={{ height: 8 }} />}
                 {showMost ? <LiquidMostUsed count={mostCount} iconSize={iconSize} onLongPress={(a) => props.onAppLongPress(a)} /> : null}
-                {s.showNotesCard && openNotes.length > 0 ? <LiquidNotes notes={openNotes} onPress={props.onNotes} /> : null}
+                {notesOnPageOne ? <LiquidNotes notes={openNotes} onPress={props.onNotes} /> : null}
               </>
             ) : null}
-            <View style={[styles.grid, liquid && { paddingTop: 16 }]}>{items.map((it, idx) => renderCell(it, idx, items, i))}</View>
-            {items.length === 0 ? (
-              <Text style={[styles.empty, wallpaperText]}>Long press here to add apps, or swipe up for all apps.</Text>
-            ) : null}
+            <View
+              style={[styles.grid, liquid && { flex: 1, paddingTop: 8, alignContent: 'flex-start' }]}
+              onLayout={liquid ? (e) => setGridHeight(i, e.nativeEvent.layout.height) : undefined}
+            >
+              {items.map((it, idx) => renderCell(it, idx, items, i))}
+              {items.length === 0 ? (
+                <Text style={[styles.empty, wallpaperText, { width }]}>
+                  {library ? 'Long press here to add apps, or swipe left to the App Library.' : 'Long press here to add apps, or swipe up for all apps.'}
+                </Text>
+              ) : null}
+            </View>
           </Pressable>
         ))}
+        {library ? (
+          <View key="library" style={{ width, height: pagerH || undefined, flex: pagerH ? undefined : 1 }}>
+            <AppLibrary onSearch={props.onSearch} onOpenGroup={(g) => props.onOpenGroup?.(g)} onAppLongPress={(a) => props.onAppLongPress(a)} bottomInset={8} />
+          </View>
+        ) : null}
       </Animated.ScrollView>
 
-      {pages.length > 1 && liquid ? (
-        <View style={{ alignItems: 'center', paddingVertical: 6 }}>
-          <Glass radius={12} style={styles.liquidDots}>
-            {pages.map((_, i) => (
-              <View key={i} style={[styles.liquidDot, { opacity: i === page ? 1 : 0.45 }]} />
-            ))}
-          </Glass>
-        </View>
-      ) : pages.length > 1 ? (
-        <View style={styles.dots}>
-          {pages.map((_, i) => (
-            <View key={i} style={[styles.dot, { opacity: i === page ? 1 : 0.4, width: i === page ? 16 : 6 }]} />
-          ))}
-        </View>
-      ) : null}
-
-      {liquid && devApps.length > 0 ? (
-        <View style={[styles.devRow, { justifyContent: 'center', marginBottom: 8 }]}>
-          {devApps.map((a) => (
-            <Pressable key={a.key} onPress={() => launch(a)}>
-              <Glass radius={14} style={{ paddingHorizontal: 12, paddingVertical: 5 }}>
-                <Text style={styles.editText}>{labelOf(a)}</Text>
-              </Glass>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-
-      {s.showDockSearch && liquid ? (
-        <Pressable onPress={props.onSearch} style={{ alignSelf: 'center', marginBottom: 10 }} accessibilityLabel="Search">
-          <Glass radius={18} style={styles.liquidSearch}>
-            <Ionicons name="search" size={15} color="#fff" />
-            <Text style={styles.editText}>Search</Text>
-          </Glass>
-        </Pressable>
-      ) : s.showDockSearch ? (
-        <Pressable onPress={props.onSearch} style={styles.searchPill} accessibilityLabel="Search">
-          <Ionicons name="search" size={18} color="#fff" />
-          <Text style={[styles.searchText, wallpaperText]}>Search apps, or type a command</Text>
-          <Ionicons name="sparkles-outline" size={16} color="#fff" />
-        </Pressable>
-      ) : null}
-
       {liquid ? (
-        <Glass radius={34} style={[styles.liquidDock, { minHeight: iconSize + 24 }]}>
-          {dockApps.map((a) => (
-            <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 40) / Math.max(4, dockApps.length)} showLabel={false} onWallpaper liquid jiggle={editing} onRemove={() => { tap('select'); dispatch({ type: 'DOCK_REMOVE', key: a.key }); }} locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => launch(a)} onLongPress={() => { tap('medium'); props.onAppLongPress(a); }} />
-          ))}
-          {dockApps.length === 0 ? <Text style={[styles.empty, wallpaperText, { marginTop: 0 }]}>Long press an app and choose Add to dock</Text> : null}
-        </Glass>
+        // 0.6: the Search pill (or page dots while swiping) and the dock float over the
+        // bottom of the pages, and slide away on the Today and App Library pages.
+        <Animated.View
+          style={[styles.bottomBar, { bottom: insets.bottom }, barShift ? { transform: [{ translateY: barShift }] } : null]}
+          onLayout={(e) => setBottomH(e.nativeEvent.layout.height)}
+          pointerEvents="box-none"
+        >
+          {devApps.length > 0 ? (
+            <View style={[styles.devRow, { justifyContent: 'center', marginBottom: 8 }]}>
+              {devApps.map((a) => (
+                <Pressable key={a.key} onPress={() => launch(a)}>
+                  <Glass radius={14} plain style={{ paddingHorizontal: 12, paddingVertical: 5 }}>
+                    <Text style={styles.editText}>{labelOf(a)}</Text>
+                  </Glass>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <View style={styles.pillSlot}>
+            {(swiping || !s.showDockSearch) && (pages.length > 1 || today || library) ? (
+              <Glass radius={12} plain style={styles.liquidDots}>
+                {today ? <Ionicons name="search" size={9} color="#fff" style={{ opacity: page === 0 ? 1 : 0.45 }} /> : null}
+                {pages.map((_, i) => (
+                  <View key={i} style={[styles.liquidDot, { opacity: i + offset === page ? 1 : 0.4 }]} />
+                ))}
+                {library ? <Ionicons name="grid" size={9} color="#fff" style={{ opacity: page === libraryIndex ? 1 : 0.45 }} /> : null}
+              </Glass>
+            ) : s.showDockSearch ? (
+              <Pressable onPress={props.onSearch} accessibilityLabel="Search">
+                <Glass radius={16} plain style={styles.liquidSearch}>
+                  <Ionicons name="search" size={13} color="#fff" />
+                  <Text style={styles.searchPillText}>Search</Text>
+                </Glass>
+              </Pressable>
+            ) : null}
+          </View>
+          <Glass radius={34} plain style={[styles.liquidDock, { minHeight: iconSize + 26 }]}>
+            {dockApps.map((a) => (
+              <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 40) / Math.max(4, dockApps.length)} showLabel={false} onWallpaper liquid jiggle={editing} onRemove={() => { tap('select'); dispatch({ type: 'DOCK_REMOVE', key: a.key }); }} locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => launch(a)} onLongPress={() => { tap('medium'); props.onAppLongPress(a); }} />
+            ))}
+            {dockApps.length === 0 ? <Text style={[styles.empty, wallpaperText, { marginTop: 0 }]}>Long press an app and choose Add to Dock</Text> : null}
+          </Glass>
+        </Animated.View>
       ) : (
-        <View style={[styles.dock, { borderColor: mode.accent + '55' }]}>
-        {dockApps.map((a) => (
-          <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 24) / Math.max(4, dockApps.length)} showLabel={false} onWallpaper locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => launch(a)} onLongPress={() => { tap('medium'); props.onAppLongPress(a); }} />
-        ))}
-        {dockApps.length === 0 ? <Text style={[styles.empty, wallpaperText, { marginTop: 0 }]}>Long press an app and choose Add to dock</Text> : null}
-      </View>
+        <>
+          {pages.length > 1 ? (
+            <View style={styles.dots}>
+              {pages.map((_, i) => (
+                <View key={i} style={[styles.dot, { opacity: i === page ? 1 : 0.4, width: i === page ? 16 : 6 }]} />
+              ))}
+            </View>
+          ) : null}
+          {s.showDockSearch ? (
+            <Pressable onPress={props.onSearch} style={styles.searchPill} accessibilityLabel="Search">
+              <Ionicons name="search" size={18} color="#fff" />
+              <Text style={[styles.searchText, wallpaperText]}>Search apps, or type a command</Text>
+              <Ionicons name="sparkles-outline" size={16} color="#fff" />
+            </Pressable>
+          ) : null}
+          <View style={[styles.dock, { borderColor: mode.accent + '55' }]}>
+            {dockApps.map((a) => (
+              <AppIcon key={a.key} app={a} label={labelOf(a)} size={iconSize} width={(width - 24) / Math.max(4, dockApps.length)} showLabel={false} onWallpaper locked={state.locked.includes(a.key)} mindful={state.mindful.includes(a.key)} onPress={() => launch(a)} onLongPress={() => { tap('medium'); props.onAppLongPress(a); }} />
+            ))}
+            {dockApps.length === 0 ? <Text style={[styles.empty, wallpaperText, { marginTop: 0 }]}>Long press an app and choose Add to dock</Text> : null}
+          </View>
+        </>
       )}
     </View>
   );
@@ -479,9 +620,12 @@ const styles = StyleSheet.create({
   editBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 8 },
   editPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, paddingVertical: 8 },
   editText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  liquidDots: { flexDirection: 'row', gap: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  liquidDots: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 7 },
   liquidDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#fff' },
-  liquidSearch: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18, paddingVertical: 8 },
-  liquidDock: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginHorizontal: 10, marginBottom: 10, paddingVertical: 10, paddingHorizontal: 6 },
+  liquidSearch: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, height: 30 },
+  searchPillText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  pillSlot: { alignItems: 'center', justifyContent: 'center', height: 34, marginBottom: 8 },
+  bottomBar: { position: 'absolute', left: 0, right: 0 },
+  liquidDock: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginHorizontal: 12, marginBottom: 10, paddingVertical: 12, paddingHorizontal: 6 },
   dock: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginHorizontal: 12, marginBottom: 8, paddingVertical: 4, borderRadius: 28, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, minHeight: 72 },
 });

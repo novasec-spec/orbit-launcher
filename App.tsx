@@ -14,6 +14,8 @@ import { LauncherProvider, useStore } from './src/state/store';
 import { ControlCentre } from './src/liquid/ControlCentre';
 import { GlassStage } from './src/liquid/Glass';
 import { LiquidFolder } from './src/liquid/LiquidFolder';
+import { ContextMenu, MenuTarget } from './src/liquid/ContextMenu';
+import type { LibraryGroup } from './src/lib/library';
 import type { AppEntry, GestureName } from './src/types';
 
 type Overlay = 'drawer' | 'search' | 'settings' | 'notes' | 'menu' | 'modes' | 'control' | null;
@@ -25,6 +27,9 @@ function Launcher() {
   const [appSheet, setAppSheet] = useState<{ app: AppEntry; homeId?: string } | null>(null);
   const [folderId, setFolderId] = useState<string | null>(null);
   const [folderManage, setFolderManage] = useState<string | null>(null);
+  // 0.6: an App Library group shown as a folder, and the iOS style app menu.
+  const [group, setGroup] = useState<LibraryGroup | null>(null);
+  const [menu, setMenu] = useState<MenuTarget>(null);
   const liquid = state.settings.look === 'liquid';
   const [picker, setPicker] = useState<PickerRequest | null>(null);
   const home = useRef<HomeHandle>(null);
@@ -35,6 +40,8 @@ function Launcher() {
     setFolderId(null);
     setFolderManage(null);
     setPicker(null);
+    setGroup(null);
+    setMenu(null);
   }, []);
 
   // Home button while Orbit is in front: close everything, back to page one.
@@ -59,7 +66,8 @@ function Launcher() {
       const action = state.settings.gestures[g];
       if (action.type !== 'none') tap('select');
       switch (action.type) {
-        case 'drawer': return setOverlay('drawer');
+        // 0.6: with the App Library on, "all apps" means the App Library page.
+        case 'drawer': return home.current?.openLibrary() ? undefined : setOverlay('drawer');
         case 'search': return setOverlay('search');
         case 'notifications': return native.notifications();
         case 'quickSettings': return native.quickSettings();
@@ -103,6 +111,8 @@ function Launcher() {
   const counts = useNotificationCounts(state.settings.notificationDots, appActive);
   const dots = React.useMemo(() => (counts ? { counts, showCount: state.settings.notificationCounts } : null), [counts, state.settings.notificationCounts]);
   const openAppSheet = useCallback((app: AppEntry, homeId?: string) => setAppSheet({ app, homeId }), []);
+  // 0.6: a long press on an app opens the iOS style menu; More options opens the full sheet.
+  const openAppMenu = useCallback((app: AppEntry, homeId?: string) => (liquid ? setMenu({ app, homeId }) : setAppSheet({ app, homeId })), [liquid]);
 
   if (!ready) return <View style={styles.root} />;
 
@@ -115,7 +125,8 @@ function Launcher() {
       <HomeScreen
         ref={home}
         onGesture={onGesture}
-        onAppLongPress={openAppSheet}
+        onAppLongPress={openAppMenu}
+        onOpenGroup={setGroup}
         onFolderOpen={setFolderId}
         onFolderLongPress={liquid ? setFolderManage : setFolderId}
         onControlCentre={() => setOverlay('control')}
@@ -125,7 +136,8 @@ function Launcher() {
         onModes={() => setOverlay('modes')}
         onFocus={() => setOverlay('modes')}
       />
-      {liquid ? <LiquidFolder id={folderId} onClose={() => setFolderId(null)} onManage={() => { setFolderManage(folderId); setFolderId(null); }} onAppLongPress={openAppSheet} /> : null}
+      {liquid ? <LiquidFolder id={folderId} group={folderId ? null : group} onClose={() => { setFolderId(null); setGroup(null); }} onManage={() => { setFolderManage(folderId); setFolderId(null); }} onAppLongPress={openAppMenu} /> : null}
+      {liquid ? <ContextMenu target={menu} onClose={() => setMenu(null)} onMore={openAppSheet} onEditHome={() => home.current?.startEditing()} /> : null}
       <ControlCentre
         visible={overlay === 'control'}
         onClose={() => setOverlay(null)}

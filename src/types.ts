@@ -118,6 +118,11 @@ export type Settings = {
   // Added in 0.5. Older saves get these from the defaults.
   /** App drawer background: the wallpaper blurred, solid, or the see-through glass of 0.4. */
   drawerBackground: DrawerBackground;
+  // Added in 0.6 (iOS style look). Older saves get these from the defaults.
+  /** A Today page to the left of page one with the time, search and widgets. */
+  showTodayView: boolean;
+  /** An App Library page after the last home page, with apps sorted into groups. */
+  showAppLibrary: boolean;
 };
 
 /** 0.5: what sits behind the app drawer. */
